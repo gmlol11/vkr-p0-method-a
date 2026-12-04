@@ -1,0 +1,33 @@
+{% extends 'shop/base.html' %}
+{% block title %}Заказ № {{ order.number }}{% endblock %}
+{% block content %}
+{% if user.is_staff %}<a class="back-link" href="{% url 'admin:shop_order_changelist' %}">← Все заказы</a>
+{% else %}<a class="back-link" href="{% url 'history' %}">← Мои заказы</a>{% endif %}
+<h1 class="page-title">Заказ</h1>
+<div class="order-heading"><span class="order-number">№ {{ order.number }}</span><span class="status {{ order.status }}">{{ order.get_status_display }}</span></div>
+<div class="split-layout">
+  <section class="surface panel">
+    <h2>Состав заказа</h2>
+    <ul class="summary-lines order-lines" role="list">
+      {% for line in order.lines.all %}
+        <li><div><small>{{ line.sku }}</small><strong>{{ line.name }}</strong><small>{{ line.quantity }} × {{ line.price|floatformat:2 }} ₽</small></div><strong>{{ line.subtotal|floatformat:2 }} ₽</strong></li>
+      {% endfor %}
+    </ul>
+    <h2>Получатель</h2>
+    <dl class="contacts"><dt>Имя</dt><dd>{{ order.recipient }}</dd><dt>Телефон</dt><dd>{{ order.phone }}</dd><dt>Адрес</dt><dd>{{ order.address|linebreaksbr }}</dd></dl>
+  </section>
+  <section class="surface summary">
+    <h2>Оплата</h2>
+    <div class="summary-total"><span>Итого</span><strong>{{ order.total|floatformat:2 }} ₽</strong></div>
+    <p class="muted">Подтверждено: {{ order.paid_amount|floatformat:2 }} ₽</p>
+    {% if order.failure_reason %}<p class="notice error">{{ order.get_failure_reason_display }}.</p>{% endif %}
+    {% if order.status == 'pending_payment' and not user.is_staff %}
+      <p class="payment-note">Это учебная оплата. Реальные деньги не списываются. Исход можно выбрать один раз.</p>
+      <form method="post" action="{% url 'payment' order.number %}" class="form-stack">
+        {% csrf_token %}{% include 'shop/fields.html' with form=payment_form %}
+        <button class="button block" type="submit">Оплатить условно</button>
+      </form>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

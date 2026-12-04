@@ -1,0 +1,26 @@
+{% extends 'shop/base.html' %}
+{% block title %}Оформление заказа{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'cart' %}">← Корзина</a>
+<h1 class="page-title">Оформление заказа</h1>
+<form class="split-layout" method="post">
+  {% csrf_token %}<input type="hidden" name="quote" value="{{ quote }}">
+  <section class="surface panel">
+    <h2>Контакты получателя</h2>
+    <div class="form-stack">{% include 'shop/fields.html' %}</div>
+  </section>
+  <section class="surface panel summary" aria-label="Актуальная сумма">
+    <h2>Ваш заказ</h2>
+    <ul class="summary-lines" role="list">
+      {% for line in lines %}
+        <li><div>{{ line.product.name }} <small>{{ line.quantity }} × {{ line.product.price|floatformat:2 }} ₽</small></div><strong>{{ line.subtotal|floatformat:2 }} ₽</strong></li>
+        {% if not line.available %}<li class="error-text">Недостаточно товара: осталось {{ line.product.stock }} шт.</li>{% endif %}
+      {% endfor %}
+      <li><span>Доставка</span><strong>0,00 ₽</strong></li>
+    </ul>
+    <div class="summary-total"><span>Итого</span><strong>{{ total|floatformat:2 }} ₽</strong></div>
+    {% if shortage %}<p class="error-text">Проверьте остатки и измените состав корзины.</p>
+    {% else %}<button class="button block" type="submit">Подтвердить заказ</button>{% endif %}
+  </section>
+</form>
+{% endblock %}

@@ -1,0 +1,44 @@
+{% extends 'shop/base.html' %}
+{% block title %}Корзина{% endblock %}
+{% block content %}
+<a class="back-link" href="{% url 'catalog' %}">← Каталог</a>
+<h1 class="page-title">Корзина</h1>
+{% if lines %}
+<div class="split-layout">
+  <div class="surface cart-lines">
+    {% for line in lines %}
+      <article class="cart-line">
+        <a class="thumb" href="{% url 'product' line.product.sku %}" tabindex="-1" aria-hidden="true"><img src="{{ line.product.image_url }}" alt="" width="64" height="64"></a>
+        <div class="line-title">
+          <h2><a href="{% url 'product' line.product.sku %}">{{ line.product.name }}</a></h2>
+          <p class="muted">{{ line.product.price|floatformat:2 }} ₽ за шт.</p>
+          {% if not line.available %}<p class="error-text">Недостаточно товара: осталось {{ line.product.stock }} шт.</p>{% endif %}
+        </div>
+        <strong class="line-total">{{ line.subtotal|floatformat:2 }} ₽</strong>
+        <div class="line-controls">
+          <form class="inline-form" method="post" action="{% url 'change_cart' line.product.sku 'update' %}">
+            {% csrf_token %}
+            <label class="quantity-control">Количество<input type="number" min="1" step="1" name="quantity" value="{{ line.quantity }}" required aria-label="Количество: {{ line.product.name }}"></label>
+            <button class="button secondary compact" type="submit">Обновить</button>
+          </form>
+          <form method="post" action="{% url 'change_cart' line.product.sku 'remove' %}">{% csrf_token %}<button type="submit" class="plain remove" aria-label="Удалить: {{ line.product.name }}">Удалить</button></form>
+        </div>
+      </article>
+    {% endfor %}
+  </div>
+  <aside class="summary surface" aria-label="Итог корзины">
+    <h2>Ваш заказ</h2>
+    <div class="summary-total"><span>Итого</span><strong>{{ total|floatformat:2 }} ₽</strong></div>
+    <p class="muted">Доставка бесплатна</p>
+    {% if shortage %}<p class="error-text">Измените количество или удалите недоступные позиции, чтобы оформить заказ.</p>
+    {% elif user.is_staff %}<p class="muted">Для оформления войдите как покупатель.</p>
+    {% else %}
+      <a class="button block" href="{% url 'checkout' %}">Оформить заказ</a>
+      {% if not user.is_authenticated %}<p class="muted">Для оформления войдите или <a href="{% url 'register' %}">создайте аккаунт</a>.</p>{% endif %}
+    {% endif %}
+  </aside>
+</div>
+{% else %}
+<div class="surface empty"><h2>Корзина пуста</h2><p class="muted">Выберите товары в каталоге.</p><a class="button" href="{% url 'catalog' %}">Перейти в каталог</a></div>
+{% endif %}
+{% endblock %}
