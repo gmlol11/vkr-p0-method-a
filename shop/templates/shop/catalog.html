@@ -1,0 +1,28 @@
+{% extends 'shop/base.html' %}
+{% block content %}
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-content">
+      <p class="eyebrow"><span class="tag-dot"></span> Канцелярский магазин</p>
+      <h1 id="hero-title">Всё на своём<br>месте.</h1>
+      <p class="hero-description">Бумага, ручки и полезные мелочи для рабочего стола.</p>
+    </div>
+    <div class="hero-art" aria-hidden="true"><div class="paper paper-back"></div><div class="paper paper-front"><span>ЛИНИЯ / 01</span><i></i><i></i><i></i><i></i></div><div class="paper-tab"></div></div>
+  </section>
+  <section class="catalog" aria-labelledby="catalog-title">
+    <div class="section-heading"><h2 id="catalog-title">Каталог</h2><span class="eyebrow">Все товары <span class="count-label">{{ products|length|stringformat:'02d' }}</span></span></div>
+    <div class="product-grid">
+      {% for product in products %}
+        <article class="product-card">
+          <a class="product-picture" href="{% url 'product' product.sku %}" aria-label="Открыть товар: {{ product.name }}"><img src="{{ product.image.url }}" alt="" width="192" height="192"></a>
+          <div class="product-copy">
+            <p class="eyebrow muted">{{ product.sku }}</p>
+            <h3><a href="{% url 'product' product.sku %}">{{ product.name }}</a></h3>
+            <p class="product-description">{{ product.description }}</p>
+            <div class="product-meta"><strong class="money">{{ product.price|floatformat:2 }} ₽</strong><span class="stock {% if not product.stock %}stock-out{% endif %}">{% if product.stock %}В наличии: {{ product.stock }} шт.{% else %}Нет в наличии{% endif %}</span></div>
+          </div>
+          <a class="card-link" href="{% url 'product' product.sku %}">Подробнее <span aria-hidden="true">↗</span></a>
+        </article>
+      {% empty %}<p class="muted">В каталоге пока нет товаров.</p>{% endfor %}
+    </div>
+  </section>
+{% endblock %}

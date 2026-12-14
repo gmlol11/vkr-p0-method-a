@@ -1,0 +1,11 @@
+{% extends 'shop/base.html' %}
+{% block title %}Регистрация{% endblock %}
+{% block content %}
+  <section class="auth-panel">
+    <p class="eyebrow muted">Аккаунт покупателя</p><h1>Регистрация</h1>
+    <form method="post" class="stack-form">
+      {% csrf_token %}{% include 'shop/form_fields.html' %}<input type="hidden" name="next" value="{{ next }}"><button class="button full" type="submit">Создать аккаунт <span aria-hidden="true">→</span></button>
+    </form>
+    <p class="auth-switch">Уже есть аккаунт? <a href="{% url 'login' %}{% if next %}?next={{ next|urlencode }}{% endif %}">Войти</a></p>
+  </section>
+{% endblock %}

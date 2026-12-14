@@ -1,0 +1,3 @@
+{% extends 'shop/base.html' %}
+{% block title %}{{ title }}{% endblock %}
+{% block content %}<section class="empty error-page"><p class="eyebrow muted">Ошибка {{ code }}</p><h1>{{ title }}</h1><p>{{ description }}</p><a class="button" href="{% url 'catalog' %}">В каталог</a></section>{% endblock %}

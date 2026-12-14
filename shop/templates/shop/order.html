@@ -1,0 +1,31 @@
+{% extends 'shop/base.html' %}
+{% block title %}Заказ {{ order.number }}{% endblock %}
+{% block content %}
+  {% if user.is_staff %}<a class="back" href="{% url 'admin:shop_order_changelist' %}">← Все заказы</a>{% else %}<a class="back" href="{% url 'orders' %}">← Мои заказы</a>{% endif %}
+  <div class="page-heading order-heading">
+    <p class="eyebrow muted">{{ order.created_at|date:'d.m.Y, H:i' }}</p><h1>Заказ</h1>
+    <p class="order-number">№ {{ order.number }}</p>
+    <span class="status {{ order.status }}">{{ order.get_status_display }}</span>
+  </div>
+  <div class="split">
+    <div class="order-panels">
+      <section class="panel"><h2>Состав заказа</h2>
+        {% for line in order.lines.all %}<div class="summary-row order-line"><div><p class="eyebrow muted">{{ line.sku }}</p>{{ line.name }}<small>{{ line.quantity }} × {{ line.unit_price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>{% endfor %}
+      </section>
+      <section class="panel"><h2>Получатель</h2><dl class="contacts"><dt>Имя</dt><dd>{{ order.recipient }}</dd><dt>Телефон</dt><dd>{{ order.phone }}</dd><dt>Адрес</dt><dd>{{ order.address }}</dd></dl></section>
+    </div>
+    <aside class="summary" aria-label="Оплата">
+      <h2>{% if can_pay %}Учебная оплата{% else %}Оплата{% endif %}</h2>
+      <div class="summary-row muted"><span>Доставка</span><span>0,00 ₽</span></div>
+      <div class="summary-row summary-total"><span>Итого</span><strong class="money">{{ order.total|floatformat:2 }} ₽</strong></div>
+      <div class="summary-row"><span>Подтверждённая оплата</span><strong class="money">{{ order.paid_amount|floatformat:2 }} ₽</strong></div>
+      {% if can_pay %}
+        <p class="summary-help">Выберите результат имитации. Реальные деньги не списываются. Попытка одна.</p>
+        <form method="post" action="{% url 'pay' order.number %}" class="stack-form">
+          {% csrf_token %}<div class="field"><label for="outcome">Учебный исход</label><select id="outcome" name="outcome"><option value="success" selected>Успех</option><option value="decline">Отказ</option></select></div>
+          <button class="button full" type="submit">Оплатить условно <span aria-hidden="true">→</span></button>
+        </form>
+      {% elif order.failure %}<p class="notice error">{{ order.get_failure_display }}. Повторная оплата недоступна.</p>{% if not user.is_staff %}<a class="button secondary full" href="{% url 'catalog' %}">Начать новую покупку</a>{% endif %}{% endif %}
+    </aside>
+  </div>
+{% endblock %}

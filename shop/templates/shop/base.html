@@ -1,0 +1,36 @@
+{% load static %}<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{% block title %}Каталог{% endblock %} — Линия</title>
+  <meta name="theme-color" content="#f8f7f3">
+  <link rel="stylesheet" href="{% static 'shop/store.css' %}">
+</head>
+<body>
+  <a class="skip" href="#main">К содержанию</a>
+  <header class="site-header">
+    <div class="shell header-row">
+      <a href="{% url 'catalog' %}" class="brand" aria-label="Линия — каталог"><span class="brand-mark" aria-hidden="true"></span>Линия<span class="brand-dot">.</span></a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a href="{% url 'catalog' %}" {% if request.resolver_match.url_name == 'catalog' %}aria-current="page"{% endif %}>Каталог</a>
+        {% if user.is_authenticated %}
+          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Управление</a>{% else %}<a href="{% url 'orders' %}">Заказы</a>{% endif %}
+          <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="nav-link" type="submit">Выйти</button></form>
+        {% else %}<a href="{% url 'login' %}">Войти</a>{% endif %}
+        <a class="basket-link" href="{% url 'cart' %}">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 9h18l-2 11H5L3 9Zm4 0 5-6 5 6" stroke-linejoin="round"/></svg>
+          Корзина <span class="basket-count">{{ cart_count }}</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main id="main" class="shell main">
+    {% if messages %}<div class="messages" aria-live="polite">
+      {% for message in messages %}<div class="notice {{ message.tags }}" {% if message.tags == 'error' %}role="alert"{% endif %}>{{ message }}</div>{% endfor %}
+    </div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer"><div class="shell footer-row"><span class="footer-brand">Линия.</span><span>Учебный магазин канцелярских товаров</span><span>Оплата без реальных списаний</span></div></footer>
+</body>
+</html>

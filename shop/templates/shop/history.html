@@ -1,0 +1,16 @@
+{% extends 'shop/base.html' %}
+{% block title %}Мои заказы{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'catalog' %}">← Каталог</a>
+  <div class="page-heading"><p class="eyebrow muted">Личный кабинет</p><h1>Мои заказы</h1></div>
+  {% if orders %}
+    <ul class="history-list">
+      {% for order in orders %}
+        <li><a class="history-row" href="{% url 'order' order.number %}">
+          <div><span class="muted">{{ order.created_at|date:'d.m.Y, H:i' }}</span><strong class="order-number">№ {{ order.number }}</strong></div>
+          <span class="status {{ order.status }}">{{ order.get_status_display }}</span><strong class="money">{{ order.total|floatformat:2 }} ₽</strong><span aria-hidden="true">→</span>
+        </a></li>
+      {% endfor %}
+    </ul>
+  {% else %}<div class="empty"><h2>Заказов пока нет</h2><p>Здесь появятся все ваши оформленные заказы.</p><a href="{% url 'catalog' %}" class="button">Открыть каталог</a></div>{% endif %}
+{% endblock %}
