@@ -11,30 +11,14 @@
       <section class="panel">
         <h2>Товары</h2>
         <p class="muted">Исполнение: {{ order.fulfillment }}</p>
-        <ul class="receipt">
-          {% for item in order.items.all %}
-            <li class="receipt-item">
-              <div class="receipt-main">
-                <div><span class="code">{{ item.sku }}</span> <strong>{{ item.name }}</strong><br>
-                  <span class="muted">{{ item.quantity }} × {{ item.unit_price|floatformat:2 }} ₽</span><br>
-                  <span class="muted">Отгружено: {{ item.shipped }} · Возвращено: {{ item.returned }}</span>
-                  {% if staff %}<br><span class="muted">Выделено / отгружено / возвращено:<br>W1: {{ item.quantity_w1 }} / {{ item.shipped_w1 }} / {{ item.returned_w1 }} · W2: {{ item.quantity_w2 }} / {{ item.shipped_w2 }} / {{ item.returned_w2 }}</span>{% endif %}
-                </div>
-                <strong>{{ item.subtotal|floatformat:2 }} ₽</strong>
-              </div>
-              {% if can_fulfill %}
-                {% if item.can_ship or item.can_return %}
-                  <form class="operation-form" method="post" action="{% url 'fulfillment' number=order.number item_pk=item.pk %}">
-                    {% csrf_token %}
-                    <div><label for="quantity-{{ item.pk }}">Количество · {{ item.sku }}</label><input id="quantity-{{ item.pk }}" name="quantity" type="number" min="1" step="1" value="1" required></div>
-                    {% if item.can_ship %}<button class="button secondary" name="operation" value="ship">Отгрузить</button>{% endif %}
-                    {% if item.can_return %}<button class="button secondary" name="operation" value="return">Принять возврат</button>{% endif %}
-                  </form>
-                {% endif %}
-              {% endif %}
-            </li>
-          {% endfor %}
-        </ul>
+        {% for part in order.parts.all %}
+          <section class="order-part">
+            <h3>{{ part.seller_name }} · {{ part.seller_id }}</h3>
+            <p class="code">Часть № {{ part.number }}</p>
+            {% include 'shop/part_items.html' with show_warehouses=staff %}
+            {% include 'shop/settlement.html' with show_commission=staff %}
+          </section>
+        {% endfor %}
         <div class="total-row"><span>Доставка</span><span>0,00 ₽</span></div>
         <div class="total-row grand"><span>Сумма заказа</span><strong>{{ order.total|floatformat:2 }} ₽</strong></div>
       </section>

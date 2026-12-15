@@ -15,6 +15,7 @@
         <a class="catalog-link" href="{% url 'catalog' %}">Каталог</a>
         {% if user.is_authenticated %}
           {% if user.is_staff or user.is_superuser %}<a href="{% url 'admin:index' %}">Управление</a>
+          {% elif user.seller_profile %}<a href="{% url 'seller_parts' %}">Кабинет продавца</a>
           {% else %}<a href="{% url 'orders' %}">Заказы</a>{% endif %}
           <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-button">Выйти</button></form>
         {% else %}

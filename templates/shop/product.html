@@ -8,6 +8,7 @@
       <div class="card-meta"><span class="code">{{ product.sku }}</span>{% include 'shop/stock.html' %}</div>
       <h1>{{ product.name }}</h1>
       <p class="muted details">{{ product.description }}</p>
+      <p class="muted">Продавец: {{ product.seller.name }}</p>
       <div class="large-price">{{ product.price|floatformat:2 }} ₽</div>
       {% if remaining %}
         <form class="add-form" method="post" action="{% url 'cart_add' pk=product.pk %}">

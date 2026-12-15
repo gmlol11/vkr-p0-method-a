@@ -23,6 +23,7 @@
             <div class="card-meta"><span class="code">{{ product.sku }}</span>{% include 'shop/stock.html' %}</div>
             <h3><a href="{% url 'product' pk=product.pk %}">{{ product.name }}</a></h3>
             <p class="muted card-description">{{ product.description }}</p>
+            <p class="muted card-description">Продавец: {{ product.seller.name }}</p>
             <a href="{% url 'product' pk=product.pk %}" class="card-bottom" aria-label="Открыть карточку: {{ product.name }}">
               <strong class="price">{{ product.price|floatformat:2 }} ₽</strong><span class="arrow" aria-hidden="true">↗</span>
             </a>

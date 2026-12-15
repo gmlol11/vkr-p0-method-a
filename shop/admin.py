@@ -6,7 +6,7 @@ from django.urls import reverse
 from django.utils.html import format_html
 
 from .forms import WholeNumberField
-from .models import Order, OrderItem, Product
+from .models import Order, OrderItem, Product, Seller
 
 
 admin.site.site_header = "Штрих · управление магазином"
@@ -45,11 +45,12 @@ class ProductForm(forms.ModelForm):
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductForm
-    list_display = ("sku", "name", "price", "stock", "reserved", "available_w1", "stock_w2", "reserved_w2", "available_w2")
+    list_display = ("sku", "name", "seller", "price", "stock", "reserved", "available_w1", "stock_w2", "reserved_w2", "available_w2")
+    list_select_related = ("seller",)
     search_fields = ("sku", "name")
     actions = None
     warehouse_fields = ("reserved", "available_w1", "reserved_w2", "available_w2")
-    fields = ("sku", "name", "description", "image", "price", ("stock", "reserved", "available_w1"),
+    fields = ("sku", "name", "description", "image", "price", "seller", ("stock", "reserved", "available_w1"),
               ("stock_w2", "reserved_w2", "available_w2"))
 
     def get_readonly_fields(self, request, obj=None):
@@ -72,6 +73,20 @@ class ProductAdmin(admin.ModelAdmin):
                 list(Product.objects.select_for_update().filter(pk=object_id).values_list("pk", flat=True))
                 return super().changeform_view(request, object_id, form_url, extra_context)
         return super().changeform_view(request, object_id, form_url, extra_context)
+
+
+@admin.register(Seller)
+class SellerAdmin(admin.ModelAdmin):
+    list_display = ("code", "name", "commission_rate", "account")
+    fields = list_display
+    readonly_fields = ("code", "account")
+    actions = None
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
 
 
 class ItemsInline(admin.TabularInline):

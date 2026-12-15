@@ -1,9 +1,11 @@
 import uuid
-from decimal import Decimal
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
+from functools import cached_property
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
-from django.core.validators import MinValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
 from django.db.models.functions import Lower
 
@@ -46,6 +48,25 @@ class User(AbstractUser):
         constraints = [models.UniqueConstraint(Lower("email"), name="user_email_case_unique")]
 
 
+class Seller(models.Model):
+    code = models.CharField("Код продавца", max_length=20, primary_key=True)
+    name = models.CharField("Название", max_length=200)
+    account = models.OneToOneField(User, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="seller_profile", verbose_name="Аккаунт")
+    commission_rate = models.DecimalField("Комиссия, %", max_digits=5, decimal_places=2,
+                                          validators=[MinValueValidator(ZERO), MaxValueValidator(Decimal("100.00"))])
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "продавец"
+        verbose_name_plural = "продавцы"
+        constraints = [models.CheckConstraint(condition=models.Q(commission_rate__gte=0, commission_rate__lte=100),
+                                              name="seller_commission_rate_bounds")]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
+
 class Product(models.Model):
     sku = models.CharField("Код товара", max_length=48, unique=True)
     name = models.CharField("Название", max_length=200)
@@ -57,6 +78,7 @@ class Product(models.Model):
     reserved = models.PositiveBigIntegerField("Резерв W1", default=0, editable=False)
     stock_w2 = models.PositiveBigIntegerField("Физическое наличие W2", default=0)
     reserved_w2 = models.PositiveBigIntegerField("Резерв W2", default=0, editable=False)
+    seller = models.ForeignKey(Seller, on_delete=models.PROTECT, default="V1", verbose_name="Продавец")
 
     class Meta:
         ordering = ["sku"]
@@ -139,8 +161,47 @@ class Order(models.Model):
         return "Частично отгружен"
 
 
+@dataclass(frozen=True)
+class Settlement:
+    paid: Decimal
+    refunded: Decimal
+    base: Decimal
+    commission: Decimal
+    payout: Decimal
+
+    @classmethod
+    def calculate(cls, paid, refunded, rate):
+        base = paid - refunded
+        commission = (base * rate / Decimal(100)).quantize(ZERO, rounding=ROUND_HALF_UP)
+        return cls(paid, refunded, base, commission, base - commission)
+
+
+class OrderPart(models.Model):
+    number = models.UUIDField("Номер части", default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="parts")
+    seller = models.ForeignKey(Seller, on_delete=models.PROTECT, related_name="parts", verbose_name="Продавец")
+    seller_name = models.CharField("Сохранённое название продавца", max_length=200)
+    commission_rate = models.DecimalField("Сохранённая комиссия, %", max_digits=5, decimal_places=2)
+
+    class Meta:
+        ordering = ["seller_id", "pk"]
+        verbose_name = "часть заказа"
+        verbose_name_plural = "части заказов"
+        constraints = [models.UniqueConstraint(fields=["order", "seller"], name="order_single_part_per_seller")]
+
+    @cached_property
+    def settlement(self):
+        if self.order.status != Order.Status.PAID:
+            return Settlement.calculate(ZERO, ZERO, self.commission_rate)
+        items = list(self.items.all())
+        paid = sum((item.subtotal for item in items), ZERO)
+        refunded = sum((item.unit_price * item.returned for item in items), ZERO)
+        return Settlement.calculate(paid, refunded, self.commission_rate)
+
+
 class OrderItem(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    part = models.ForeignKey(OrderPart, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT, verbose_name="Товар каталога")
     sku = models.CharField("Код товара", max_length=48)
     name = models.CharField("Название", max_length=200)

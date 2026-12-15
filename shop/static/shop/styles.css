@@ -134,6 +134,8 @@ textarea { resize: vertical; }
 .order-row h2 { font-size: 1rem; margin: 3px 0 0; }
 .history-summary { flex-basis: 100%; color: var(--muted); font-size: .87rem; }
 .history-summary ul { margin: 6px 0 0; padding-inline-start: 18px; }
+.order-part { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--edge); }
+.settlement { margin-top: 10px; }
 .receipt .receipt-item { display: grid; }
 .receipt .receipt-main { display: flex; justify-content: space-between; gap: 12px; }
 .receipt-main > strong { text-align: right; }

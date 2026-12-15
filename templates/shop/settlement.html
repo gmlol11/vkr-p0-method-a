@@ -1,0 +1,13 @@
+{% with settlement=part.settlement %}
+  <div class="settlement">
+    <div class="total-row"><span>Оплачено по части</span><strong>{{ settlement.paid|floatformat:2 }} ₽</strong></div>
+    <div class="total-row"><span>Возвращено по части</span><strong>{{ settlement.refunded|floatformat:2 }} ₽</strong></div>
+    {% if show_commission %}
+      <div class="total-row"><span>База комиссии</span><strong>{{ settlement.base|floatformat:2 }} ₽</strong></div>
+      <div class="total-row"><span>Комиссия ({{ part.commission_rate|floatformat:2 }} %)</span><strong>{{ settlement.commission|floatformat:2 }} ₽</strong></div>
+      <div class="total-row grand"><span>Расчётная выплата</span><strong>{{ settlement.payout|floatformat:2 }} ₽</strong></div>
+    {% else %}
+      <div class="total-row"><span>По части после возвратов</span><strong>{{ settlement.base|floatformat:2 }} ₽</strong></div>
+    {% endif %}
+  </div>
+{% endwith %}

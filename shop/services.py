@@ -5,7 +5,7 @@ from django.core import signing
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from .models import Order, OrderItem, PaymentEvent, PaymentQueueControl, Product, ZERO
+from .models import Order, OrderItem, OrderPart, PaymentEvent, PaymentQueueControl, Product, Seller, ZERO
 
 
 @dataclass(frozen=True)
@@ -52,6 +52,8 @@ def read_cart(quantities, *, lock=False):
     products = Product.objects.filter(pk__in=quantities)
     if lock:
         products = products.order_by("pk").select_for_update()
+    else:
+        products = products.select_related("seller")
     lines = [CartLine(product, quantities[str(product.pk)]) for product in products]
     return Cart(lines, missing=len(lines) != len(quantities))
 
@@ -65,13 +67,20 @@ def create_order(buyer, quantities, contacts, quote):
         return None, cart, "Состав корзины или цены изменились. Проверьте актуальную сумму и подтвердите заказ ещё раз."
 
     order = Order.objects.create(buyer=buyer, total=cart.total, **contacts)
+    sellers = Seller.objects.in_bulk({line.product.seller_id for line in cart.lines})
+    parts = OrderPart.objects.bulk_create([
+        OrderPart(order=order, seller=seller, seller_name=seller.name, commission_rate=seller.commission_rate)
+        for seller in sellers.values()
+    ])
+    parts_by_seller = {part.seller_id: part for part in parts}
     items = []
     for line in cart.lines:
         from_w1 = min(line.quantity, line.product.available_w1)
         from_w2 = line.quantity - from_w1
         line.product.reserved += from_w1
         line.product.reserved_w2 += from_w2
-        items.append(OrderItem(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
+        items.append(OrderItem(order=order, part=parts_by_seller[line.product.seller_id],
+                               product=line.product, sku=line.product.sku, name=line.product.name,
                                unit_price=line.product.price, quantity=line.quantity, quantity_w2=from_w2))
     OrderItem.objects.bulk_create(items)
     Product.objects.bulk_update([line.product for line in cart.lines], ["reserved", "reserved_w2"])
@@ -157,6 +166,18 @@ def cancel_order(actor, number):
 def fulfill_item(number, item_pk, operation, quantity):
     order = get_object_or_404(Order.objects.select_for_update(), number=number)
     item = get_object_or_404(order.items, pk=item_pk)
+    return apply_fulfillment(order, item, operation, quantity)
+
+
+@transaction.atomic
+def fulfill_seller_item(seller, number, item_pk, operation, quantity):
+    part = get_object_or_404(OrderPart, seller=seller, number=number)
+    order = Order.objects.select_for_update().get(pk=part.order_id)
+    item = get_object_or_404(part.items, pk=item_pk)
+    return apply_fulfillment(order, item, operation, quantity)
+
+
+def apply_fulfillment(order, item, operation, quantity):
     if order.status != Order.Status.PAID:
         return "Отгрузка и возврат доступны только после оплаты."
     if quantity <= 0:

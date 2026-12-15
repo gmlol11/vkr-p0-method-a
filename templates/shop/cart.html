@@ -14,6 +14,7 @@
               <span class="code">{{ line.product.sku }}</span>
               <h2><a href="{% url 'product' pk=line.product.pk %}">{{ line.product.name }}</a></h2>
               <p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт.</p>
+              <p class="muted">Продавец: {{ line.product.seller.name }}</p>
               <p class="muted">Доступно: {{ line.product.available }} шт.</p>
               {% if not line.available %}<p class="notice error">Недостаточно товара. В корзине: {{ line.quantity }} шт.</p>{% endif %}
             </div>
@@ -35,7 +36,7 @@
         <div class="total-row"><span>Доставка</span><span>0,00 ₽</span></div>
         <div class="total-row grand"><span>К оформлению</span><strong>{{ cart.total|floatformat:2 }} ₽</strong></div>
         {% if not cart.ready %}<p class="muted">Обновите количество или удалите недоступные позиции.</p>
-        {% elif user.is_staff or user.is_superuser %}<p class="muted">Оформление доступно только покупателям.</p>
+        {% elif user.is_staff or user.is_superuser or user.seller_profile %}<p class="muted">Оформление доступно только покупателям.</p>
         {% else %}<a class="button full" href="{% url 'checkout' %}">Оформить заказ</a>
           {% if not user.is_authenticated %}<p class="muted">Для оформления войдите или зарегистрируйтесь.</p>{% endif %}
         {% endif %}

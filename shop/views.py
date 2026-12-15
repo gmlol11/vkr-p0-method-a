@@ -11,8 +11,8 @@ from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
 from .forms import ContactForm, FulfillmentForm, NotificationForm, PaymentForm, QuantityForm, RegistrationForm
-from .models import Order, Product
-from .services import cancel_order, create_order, enqueue_payment, fulfill_item, read_cart
+from .models import Order, OrderItem, OrderPart, Product
+from .services import cancel_order, create_order, enqueue_payment, fulfill_item, fulfill_seller_item, read_cart
 
 
 CART_KEY = "cart"
@@ -30,7 +30,18 @@ def buyer_required(view):
     @login_required
     @wraps(view)
     def check_role(request, *args, **kwargs):
-        if request.user.is_staff or request.user.is_superuser:
+        if request.user.is_staff or request.user.is_superuser or hasattr(request.user, "seller_profile"):
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+
+    return check_role
+
+
+def seller_required(view):
+    @login_required
+    @wraps(view)
+    def check_role(request, *args, **kwargs):
+        if request.user.is_staff or request.user.is_superuser or not hasattr(request.user, "seller_profile"):
             raise PermissionDenied
         return view(request, *args, **kwargs)
 
@@ -38,11 +49,11 @@ def buyer_required(view):
 
 
 def catalog(request):
-    return render(request, "shop/catalog.html", {"products": Product.objects.all()})
+    return render(request, "shop/catalog.html", {"products": Product.objects.select_related("seller")})
 
 
 def product_detail(request, pk):
-    product = get_object_or_404(Product, pk=pk)
+    product = get_object_or_404(Product.objects.select_related("seller"), pk=pk)
     remaining = max(0, product.available - cart_quantities(request).get(str(pk), 0))
     return render(request, "shop/product.html", {"product": product, "remaining": remaining})
 
@@ -134,16 +145,18 @@ def checkout(request):
 @never_cache
 @buyer_required
 def order_history(request):
-    orders = Order.objects.filter(buyer=request.user).prefetch_related("items")
+    orders = Order.objects.filter(buyer=request.user).prefetch_related("items__part")
     return render(request, "shop/orders.html", {"orders": orders})
 
 
 @never_cache
 @login_required
 def order_detail(request, number):
-    orders = Order.objects.prefetch_related("items")
+    orders = Order.objects.prefetch_related("items", "parts__items")
     staff = request.user.is_staff or request.user.is_superuser
     if not staff:
+        if hasattr(request.user, "seller_profile"):
+            raise PermissionDenied
         orders = orders.filter(buyer=request.user)
     order = get_object_or_404(orders, number=number)
     pending = order.status == Order.Status.PENDING
@@ -165,6 +178,8 @@ def order_detail(request, number):
 def payment_status(request, number):
     orders = Order.objects.only("status")
     if not (request.user.is_staff or request.user.is_superuser):
+        if hasattr(request.user, "seller_profile"):
+            raise PermissionDenied
         orders = orders.filter(buyer=request.user)
     order = get_object_or_404(orders, number=number)
     return JsonResponse({"processing": order.status == Order.Status.PROCESSING})
@@ -208,6 +223,8 @@ def payment_notification(request, number):
 @login_required
 @require_POST
 def cancellation(request, number):
+    if not (request.user.is_staff or request.user.is_superuser) and hasattr(request.user, "seller_profile"):
+        raise PermissionDenied
     if cancel_order(request.user, number):
         messages.success(request, "Заказ отменён, резерв освобождён.")
     else:
@@ -230,3 +247,36 @@ def fulfillment(request, number, item_pk):
         else:
             messages.success(request, "Отгрузка зарегистрирована." if form.cleaned_data["operation"] == "ship" else "Возврат зарегистрирован.")
     return redirect("order", number=number)
+
+
+@never_cache
+@seller_required
+def seller_parts(request):
+    parts = OrderPart.objects.filter(seller=request.user.seller_profile).select_related("order").prefetch_related("items")
+    return render(request, "shop/seller_parts.html", {"parts": parts.order_by("-order__created_at", "-pk")})
+
+
+@never_cache
+@seller_required
+def seller_part(request, number):
+    parts = OrderPart.objects.filter(seller=request.user.seller_profile).select_related("order").prefetch_related("items")
+    part = get_object_or_404(parts, number=number)
+    return render(request, "shop/seller_part.html", {"part": part, "can_fulfill": part.order.status == Order.Status.PAID})
+
+
+@seller_required
+@require_POST
+def seller_fulfillment(request, number, item_pk):
+    seller = request.user.seller_profile
+    part = get_object_or_404(OrderPart.objects.only("pk"), seller=seller, number=number)
+    get_object_or_404(OrderItem.objects.only("pk"), part=part, pk=item_pk)
+    form = FulfillmentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Укажите положительное целое количество и допустимое действие.")
+    else:
+        error = fulfill_seller_item(seller, number, item_pk, **form.cleaned_data)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "Отгрузка зарегистрирована." if form.cleaned_data["operation"] == "ship" else "Возврат зарегистрирован.")
+    return redirect("seller_part", number=number)
