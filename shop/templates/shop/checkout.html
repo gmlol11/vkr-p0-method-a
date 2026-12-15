@@ -16,7 +16,7 @@
       <div class="summary-row muted"><span>Доставка</span><span>0,00 ₽</span></div>
       <div class="summary-row summary-total"><span>Итого</span><strong class="money">{{ total|floatformat:2 }} ₽</strong></div>
       <button class="button full" type="submit" {% if not can_checkout %}disabled{% endif %}>Подтвердить заказ <span aria-hidden="true">→</span></button>
-      <p class="summary-help">Учебная оплата выполняется после оформления.</p>
+      <p class="summary-help">Товары резервируются после подтверждения заказа. Оплата выполняется отдельно.</p>
     </aside>
   </form>
 {% endblock %}

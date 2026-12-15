@@ -18,7 +18,7 @@ class CartLine:
 
     @property
     def available(self):
-        return 0 < self.quantity <= self.product.stock
+        return 0 < self.quantity <= self.product.available_stock
 
 
 def contents(request):

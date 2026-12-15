@@ -6,11 +6,33 @@
     <p class="eyebrow muted">{{ order.created_at|date:'d.m.Y, H:i' }}</p><h1>Заказ</h1>
     <p class="order-number">№ {{ order.number }}</p>
     <span class="status {{ order.status }}">{{ order.get_status_display }}</span>
+    {% if order.status == 'paid' %}<p class="muted">{{ order.fulfillment }}</p>{% endif %}
   </div>
   <div class="split">
     <div class="order-panels">
       <section class="panel"><h2>Состав заказа</h2>
-        {% for line in order.lines.all %}<div class="summary-row order-line"><div><p class="eyebrow muted">{{ line.sku }}</p>{{ line.name }}<small>{{ line.quantity }} × {{ line.unit_price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>{% endfor %}
+        {% for line in order.lines.all %}
+          <div class="order-line">
+            <div class="summary-row"><div><p class="eyebrow muted">{{ line.sku }}</p>{{ line.name }}<small>{{ line.quantity }} × {{ line.unit_price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>
+            <small>Отгружено: {{ line.shipped }} из {{ line.quantity }} · Возвращено: {{ line.returned }}</small>
+            {% if can_fulfill %}
+              <div class="execution-actions">
+                {% if line.shipped < line.quantity %}
+                  <form class="quantity-row" method="post" action="{% url 'ship' order.number line.pk %}">
+                    {% csrf_token %}<label class="sr-only" for="ship-{{ line.pk }}">Количество для отгрузки: {{ line.name }}</label>
+                    <input id="ship-{{ line.pk }}" name="quantity" type="number" inputmode="numeric" min="1" step="1" value="1" required><button class="button secondary compact">Отгрузить</button>
+                  </form>
+                {% endif %}
+                {% if line.returned < line.shipped %}
+                  <form class="quantity-row" method="post" action="{% url 'return' order.number line.pk %}">
+                    {% csrf_token %}<label class="sr-only" for="return-{{ line.pk }}">Количество для возврата: {{ line.name }}</label>
+                    <input id="return-{{ line.pk }}" name="quantity" type="number" inputmode="numeric" min="1" step="1" value="1" required><button class="button secondary compact">Принять возврат</button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
       </section>
       <section class="panel"><h2>Получатель</h2><dl class="contacts"><dt>Имя</dt><dd>{{ order.recipient }}</dd><dt>Телефон</dt><dd>{{ order.phone }}</dd><dt>Адрес</dt><dd>{{ order.address }}</dd></dl></section>
     </div>
@@ -19,13 +41,22 @@
       <div class="summary-row muted"><span>Доставка</span><span>0,00 ₽</span></div>
       <div class="summary-row summary-total"><span>Итого</span><strong class="money">{{ order.total|floatformat:2 }} ₽</strong></div>
       <div class="summary-row"><span>Подтверждённая оплата</span><strong class="money">{{ order.paid_amount|floatformat:2 }} ₽</strong></div>
+      <div class="summary-row"><span>Сумма возвратов</span><strong class="money">{{ order.refund_total|floatformat:2 }} ₽</strong></div>
+      <div class="summary-row"><span>После возвратов</span><strong class="money">{{ order.net_paid|floatformat:2 }} ₽</strong></div>
       {% if can_pay %}
         <p class="summary-help">Выберите результат имитации. Реальные деньги не списываются. Попытка одна.</p>
         <form method="post" action="{% url 'pay' order.number %}" class="stack-form">
-          {% csrf_token %}<div class="field"><label for="outcome">Учебный исход</label><select id="outcome" name="outcome"><option value="success" selected>Успех</option><option value="decline">Отказ</option></select></div>
+          {% csrf_token %}<input type="hidden" name="event_id" value="{{ event_id }}"><div class="field"><label for="outcome">Учебный исход</label><select id="outcome" name="outcome"><option value="success" selected>Успех</option><option value="decline">Отказ</option></select></div>
           <button class="button full" type="submit">Оплатить условно <span aria-hidden="true">→</span></button>
         </form>
       {% elif order.failure %}<p class="notice error">{{ order.get_failure_display }}. Повторная оплата недоступна.</p>{% if not user.is_staff %}<a class="button secondary full" href="{% url 'catalog' %}">Начать новую покупку</a>{% endif %}{% endif %}
+      {% if order.cancellation %}<p class="notice">{{ order.get_cancellation_display }}. Резерв не удерживается.</p>{% endif %}
+      {% if can_cancel %}<form method="post" action="{% url 'cancel' order.number %}">{% csrf_token %}<button class="button secondary full">Отменить заказ</button></form>{% endif %}
+      {% if order.payment_events.all %}
+        <details class="summary-help"><summary>Учебные события оплаты</summary>
+          {% for event in order.payment_events.all %}<p class="event-id">{{ event.event_id }} · {{ event.outcome }}</p>{% endfor %}
+        </details>
+      {% endif %}
     </aside>
   </div>
 {% endblock %}

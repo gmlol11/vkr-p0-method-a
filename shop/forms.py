@@ -2,7 +2,9 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.validators import RegexValidator
 
-from .models import Order, Product, User
+from .models import Order, PaymentEvent, Product, User
+
+MAX_LINE_QUANTITY = 2147483647
 
 
 class EmailLoginForm(AuthenticationForm):
@@ -40,7 +42,7 @@ class WholeNumberField(forms.IntegerField):
 
 
 class QuantityForm(forms.Form):
-    quantity = WholeNumberField(label="Количество", min_value=1, max_value=2147483647)
+    quantity = WholeNumberField(label="Количество", min_value=1, max_value=MAX_LINE_QUANTITY)
 
 
 class CheckoutForm(forms.ModelForm):
@@ -61,16 +63,23 @@ class CheckoutForm(forms.ModelForm):
 
 
 class PaymentForm(forms.Form):
-    outcome = forms.ChoiceField(choices=(("success", "Успех"), ("decline", "Отказ")), initial="success")
+    outcome = forms.ChoiceField(choices=PaymentEvent.Outcome.choices, initial=PaymentEvent.Outcome.SUCCESS)
+    event_id = forms.UUIDField(required=False)
 
 
 class ProductAdminForm(forms.ModelForm):
-    stock = WholeNumberField(label="Остаток", min_value=0, max_value=2147483647)
+    stock = WholeNumberField(label="Физическое наличие", min_value=0, max_value=9223372036854775807)
 
     class Meta:
         model = Product
         fields = "__all__"
         localized_fields = ("price",)
+
+    def clean_stock(self):
+        stock = self.cleaned_data["stock"]
+        if stock < self.instance.reserved:
+            raise forms.ValidationError(f"Физическое наличие не может быть меньше резерва ({self.instance.reserved} шт.).")
+        return stock
 
     def clean_image(self):
         image = self.cleaned_data["image"]

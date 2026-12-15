@@ -9,7 +9,7 @@
         {% for line in lines %}
           <li class="cart-item">
             <img src="{{ line.product.image.url }}" alt="" width="72" height="72">
-            <div class="cart-item-info"><p class="eyebrow muted">{{ line.product.sku }}</p><h2><a href="{% url 'product' line.product.sku %}">{{ line.product.name }}</a></h2><p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт.</p></div>
+            <div class="cart-item-info"><p class="eyebrow muted">{{ line.product.sku }}</p><h2><a href="{% url 'product' line.product.sku %}">{{ line.product.name }}</a></h2><p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт. · Доступно: {{ line.product.available_stock }} шт.</p></div>
             <strong class="money cart-subtotal">{{ line.subtotal|floatformat:2 }} ₽</strong>
             <div class="cart-actions">
               <form action="{% url 'cart_update' line.product.sku %}" method="post" class="quantity-row">
@@ -18,7 +18,7 @@
               </form>
               <form action="{% url 'cart_remove' line.product.sku %}" method="post">{% csrf_token %}<button class="plain danger" type="submit" aria-label="Удалить: {{ line.product.name }}">Удалить</button></form>
             </div>
-            {% if not line.available %}<p class="line-warning">Недостаточно товара: доступно {{ line.product.stock }} шт., в корзине {{ line.quantity }} шт.</p>{% endif %}
+            {% if not line.available %}<p class="line-warning">Недостаточно товара: доступно {{ line.product.available_stock }} шт., в корзине {{ line.quantity }} шт.</p>{% endif %}
           </li>
         {% endfor %}
       </ul>

@@ -7,7 +7,9 @@
     <ul class="history-list">
       {% for order in orders %}
         <li><a class="history-row" href="{% url 'order' order.number %}">
-          <div><span class="muted">{{ order.created_at|date:'d.m.Y, H:i' }}</span><strong class="order-number">№ {{ order.number }}</strong></div>
+          <div><span class="muted">{{ order.created_at|date:'d.m.Y, H:i' }}</span><strong class="order-number">№ {{ order.number }}</strong>
+            {% if order.status == 'paid' %}<p class="muted">{{ order.fulfillment }} · Отгружено: {{ order.shipped_quantity }} шт.</p><p class="muted">Оплата: {{ order.paid_amount|floatformat:2 }} ₽ · Возвраты: {{ order.refund_total|floatformat:2 }} ₽</p>{% endif %}
+          </div>
           <span class="status {{ order.status }}">{{ order.get_status_display }}</span><strong class="money">{{ order.total|floatformat:2 }} ₽</strong><span aria-hidden="true">→</span>
         </a></li>
       {% endfor %}

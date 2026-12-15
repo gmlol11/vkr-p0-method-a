@@ -1,4 +1,5 @@
 from functools import wraps
+from uuid import uuid4
 
 from django.contrib import messages
 from django.contrib.auth import login as auth_login, logout as auth_logout
@@ -10,12 +11,12 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
-from django.views.decorators.http import require_GET, require_POST, require_safe
+from django.views.decorators.http import require_POST, require_safe
 
 from .cart import CART_KEY, can_fulfill, contents, read_lines, total_for
-from .forms import CheckoutForm, EmailLoginForm, PaymentForm, QuantityForm, RegistrationForm
+from .forms import MAX_LINE_QUANTITY, CheckoutForm, EmailLoginForm, PaymentForm, QuantityForm, RegistrationForm
 from .models import Order, Product, User
-from .services import create_order, pay_order, sign_quote
+from .services import cancel_order, create_order, deliver_payment, fulfill_line, sign_quote
 
 
 def buyer_required(view):
@@ -103,8 +104,11 @@ def cart_change(request, sku, action):
         elif key not in cart:
             messages.error(request, "Этой позиции нет в корзине.")
             return redirect("cart")
-        if quantity > product.stock:
-            messages.error(request, f"«{product.name}»: доступно {product.stock} шт. Корзина не изменена.")
+        if quantity > MAX_LINE_QUANTITY:
+            messages.error(request, "Достигнут предел количества для одной позиции. Корзина не изменена.")
+            return redirect(destination)
+        if quantity > product.available_stock:
+            messages.error(request, f"«{product.name}»: доступно {product.available_stock} шт. Корзина не изменена.")
             return redirect(destination)
         cart[key] = quantity
         messages.success(request, "Товар добавлен в корзину." if action == "add" else "Количество обновлено.")
@@ -139,20 +143,25 @@ def checkout(request):
 @buyer_required
 @require_safe
 def order_history(request):
-    return render(request, "shop/history.html", {"orders": Order.objects.filter(buyer=request.user)})
+    orders = Order.objects.filter(buyer=request.user).prefetch_related("lines")
+    return render(request, "shop/history.html", {"orders": orders})
 
 
 @never_cache
 @login_required
 @require_safe
 def order_detail(request, number):
-    orders = Order.objects.prefetch_related("lines")
+    orders = Order.objects.prefetch_related("lines", "payment_events")
     if not request.user.is_staff:
         orders = orders.filter(buyer=request.user)
     order = get_object_or_404(orders, number=number)
-    return render(request, "shop/order.html", {"order": order, "can_pay": (
-        not request.user.is_staff and order.status == Order.Status.PENDING
-    )})
+    return render(request, "shop/order.html", {
+        "order": order,
+        "can_cancel": order.status == Order.Status.PENDING,
+        "can_pay": not request.user.is_staff and order.status == Order.Status.PENDING,
+        "can_fulfill": request.user.is_staff and order.status == Order.Status.PAID,
+        "event_id": uuid4(),
+    })
 
 
 @never_cache
@@ -162,9 +171,41 @@ def payment(request, number):
     form = PaymentForm(request.POST)
     if not form.is_valid():
         get_object_or_404(Order, buyer=request.user, number=number)
-        messages.error(request, "Выберите учебный исход оплаты: успех или отказ.")
-    elif not pay_order(request.user, number, form.cleaned_data["outcome"]):
-        messages.error(request, "Попытка уже завершена. Повторная оплата недоступна.")
+        messages.error(request, "Проверьте учебный исход оплаты и идентификатор события.")
+    else:
+        result = deliver_payment(number, form.cleaned_data["event_id"] or uuid4(),
+                                 form.cleaned_data["outcome"], buyer=request.user)
+        if result == "conflict":
+            messages.error(request, "Идентификатор события уже использован с другими данными.")
+        elif result != "applied":
+            messages.info(request, "Попытка уже завершена. Повторная оплата недоступна.")
+    return redirect("order", number=number)
+
+
+@login_required
+@require_POST
+def cancellation(request, number):
+    if cancel_order(request.user, number):
+        messages.success(request, "Заказ отменён, резерв освобождён.")
+    else:
+        messages.error(request, "Отменить можно только заказ, ожидающий оплаты.")
+    return redirect("order", number=number)
+
+
+@login_required
+@require_POST
+def line_action(request, number, line_id, action):
+    if not request.user.is_staff:
+        raise PermissionDenied
+    form = QuantityForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Количество должно быть положительным целым числом.")
+    else:
+        error = fulfill_line(number, line_id, action, form.cleaned_data["quantity"])
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "Отгрузка учтена." if action == "ship" else "Возврат учтён.")
     return redirect("order", number=number)
 
 

@@ -1,5 +1,7 @@
 from django.contrib import admin
 from django.contrib.auth.models import Group
+from django.db import transaction
+from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.html import format_html
 
@@ -25,12 +27,23 @@ admin.site.login_form = AdminLoginForm
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
-    list_display = ("sku", "name", "price", "stock")
+    list_display = ("sku", "name", "price", "stock", "reserved", "available")
     search_fields = ("sku", "name")
-    fields = ("sku", "name", "description", "image", "price", "stock")
+    fields = ("sku", "name", "description", "image", "price", "stock", "reserved", "available")
+
+    @admin.display(description="Доступно к покупке")
+    def available(self, obj):
+        return obj.available_stock if obj else 0
 
     def get_readonly_fields(self, request, obj=None):
-        return ("sku",) if obj else ()
+        return ("sku", "reserved", "available") if obj else ("reserved", "available")
+
+    def changeform_view(self, request, object_id=None, form_url="", extra_context=None):
+        if request.method == "POST" and object_id is not None and object_id.isdecimal():
+            with transaction.atomic():
+                get_object_or_404(self.get_queryset(request).select_for_update(), pk=object_id)
+                return super().changeform_view(request, object_id, form_url, extra_context)
+        return super().changeform_view(request, object_id, form_url, extra_context)
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -38,7 +51,7 @@ class ProductAdmin(admin.ModelAdmin):
 
 class OrderLineInline(admin.TabularInline):
     model = OrderLine
-    fields = readonly_fields = ("sku", "name", "quantity", "unit_price", "line_total")
+    fields = readonly_fields = ("sku", "name", "quantity", "unit_price", "line_total", "shipped", "returned")
     extra = 0
     can_delete = False
 
@@ -61,14 +74,29 @@ class OrderAdmin(admin.ModelAdmin):
     list_select_related = ("buyer",)
     fields = readonly_fields = (
         "number", "created_at", "buyer", "recipient", "phone", "address", "status",
-        "failure", "total", "paid_amount", "storefront_link",
+        "failure", "cancellation", "total", "paid_amount", "execution", "refund", "net", "storefront_link",
     )
     inlines = (OrderLineInline,)
     actions = None
 
+    def get_queryset(self, request):
+        return super().get_queryset(request).prefetch_related("lines")
+
+    @admin.display(description="Исполнение")
+    def execution(self, obj):
+        return obj.fulfillment
+
+    @admin.display(description="Сумма возвратов, ₽")
+    def refund(self, obj):
+        return obj.refund_total
+
+    @admin.display(description="После возвратов, ₽")
+    def net(self, obj):
+        return obj.net_paid
+
     @admin.display(description="Карточка в магазине")
     def storefront_link(self, obj):
-        return format_html('<a href="{}">Открыть заказ</a>', reverse("order", args=[obj.number]))
+        return format_html('<a href="{}">Открыть заказ и доступные действия</a>', reverse("order", args=[obj.number]))
 
     def has_add_permission(self, request):
         return False

@@ -5,7 +5,7 @@ from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
-from django.db.models import Q
+from django.db.models import F, Q
 
 
 class UserManager(BaseUserManager):
@@ -48,13 +48,21 @@ class Product(models.Model):
     price = models.DecimalField("Цена, ₽", max_digits=12, decimal_places=2, validators=[
         MinValueValidator(Decimal("0.01")),
     ])
-    stock = models.PositiveIntegerField("Остаток")
+    stock = models.PositiveBigIntegerField("Физическое наличие")
+    reserved = models.PositiveBigIntegerField("Резерв", default=0, editable=False)
 
     class Meta:
         ordering = ("sku",)
         verbose_name = "товар"
         verbose_name_plural = "товары"
-        constraints = [models.CheckConstraint(condition=Q(price__gt=0), name="shop_price_positive")]
+        constraints = [
+            models.CheckConstraint(condition=Q(price__gt=0), name="shop_price_positive"),
+            models.CheckConstraint(condition=Q(stock__gte=F("reserved")), name="shop_stock_covers_reserve"),
+        ]
+
+    @property
+    def available_stock(self):
+        return self.stock - self.reserved
 
     def __str__(self):
         return f"{self.sku} · {self.name}"
@@ -65,10 +73,15 @@ class Order(models.Model):
         PENDING = "pending_payment", "Ожидает оплаты"
         PAID = "paid", "Оплачен"
         FAILED = "payment_failed", "Ошибка оплаты"
+        CANCELLED = "cancelled", "Отменён"
 
     class Failure(models.TextChoices):
         DECLINED = "provider_decline", "Учебный провайдер отклонил оплату"
         STOCK = "insufficient_stock", "Недостаточно товара на складе"
+
+    class Cancellation(models.TextChoices):
+        REQUESTED = "requested", "Отмена покупателем или сотрудником"
+        MIGRATION_STOCK = "migration_stock", "Не хватило товара при переходе"
 
     number = models.UUIDField("Номер", default=uuid.uuid4, unique=True, editable=False)
     buyer = models.ForeignKey(User, on_delete=models.PROTECT, verbose_name="Покупатель")
@@ -79,6 +92,7 @@ class Order(models.Model):
     paid_amount = models.DecimalField("Подтверждённая оплата, ₽", max_digits=24, decimal_places=2, default=0)
     status = models.CharField("Состояние", max_length=20, choices=Status.choices, default=Status.PENDING)
     failure = models.CharField("Причина отказа", max_length=24, choices=Failure.choices, blank=True)
+    cancellation = models.CharField("Причина отмены", max_length=24, choices=Cancellation.choices, blank=True)
     created_at = models.DateTimeField("Создан", auto_now_add=True)
 
     class Meta:
@@ -89,6 +103,25 @@ class Order(models.Model):
     def __str__(self):
         return str(self.number)
 
+    @property
+    def fulfillment(self):
+        lines = list(self.lines.all())
+        if not any(line.shipped for line in lines):
+            return "Не отгружен"
+        return "Отгружен" if all(line.shipped == line.quantity for line in lines) else "Частично отгружен"
+
+    @property
+    def shipped_quantity(self):
+        return sum(line.shipped for line in self.lines.all())
+
+    @property
+    def refund_total(self):
+        return sum((line.unit_price * line.returned for line in self.lines.all()), Decimal("0.00"))
+
+    @property
+    def net_paid(self):
+        return self.paid_amount - self.refund_total
+
 
 class OrderLine(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
@@ -97,6 +130,8 @@ class OrderLine(models.Model):
     name = models.CharField("Название", max_length=200)
     quantity = models.PositiveIntegerField("Количество")
     unit_price = models.DecimalField("Цена за шт., ₽", max_digits=12, decimal_places=2)
+    shipped = models.PositiveIntegerField("Отгружено", default=0)
+    returned = models.PositiveIntegerField("Возвращено", default=0)
 
     class Meta:
         ordering = ("pk",)
@@ -105,6 +140,8 @@ class OrderLine(models.Model):
         constraints = [
             models.UniqueConstraint(fields=("order", "product"), name="shop_one_line_per_product"),
             models.CheckConstraint(condition=Q(quantity__gt=0), name="shop_line_quantity_positive"),
+            models.CheckConstraint(condition=Q(quantity__gte=F("shipped")), name="shop_line_shipped_limit"),
+            models.CheckConstraint(condition=Q(shipped__gte=F("returned")), name="shop_line_returned_limit"),
         ]
 
     @property
@@ -113,3 +150,13 @@ class OrderLine(models.Model):
 
     def __str__(self):
         return self.name
+
+
+class PaymentEvent(models.Model):
+    class Outcome(models.TextChoices):
+        SUCCESS = "success", "Успех"
+        DECLINE = "decline", "Отказ"
+
+    event_id = models.UUIDField(primary_key=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="payment_events")
+    outcome = models.CharField(max_length=7, choices=Outcome.choices)
