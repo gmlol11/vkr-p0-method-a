@@ -6,6 +6,7 @@ from .cart import ZERO, can_fulfill, read_lines, total_for
 from .models import Order, OrderLine, PaymentEvent, Product
 
 QUOTE_SALT = "shop.checkout.v1"
+STOCK_SHORTAGE = "В корзине нет доступного количества для всех позиций. Проверьте остатки в корзине."
 
 
 def quote_contents(lines):
@@ -20,7 +21,7 @@ def sign_quote(lines):
 def create_order(buyer, cart, data):
     lines = read_lines(cart, lock=True)
     if not can_fulfill(cart, lines):
-        return None, "В корзине нет доступного количества для всех позиций. Проверьте остатки в корзине."
+        return None, STOCK_SHORTAGE
 
     try:
         presented = signing.loads(data["quote"], salt=QUOTE_SALT)
@@ -33,14 +34,16 @@ def create_order(buyer, cart, data):
         buyer=buyer, recipient=data["recipient"], phone=data["phone"],
         address=data["address"], total=total_for(lines),
     )
-    OrderLine.objects.bulk_create([
-        OrderLine(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
-                  quantity=line.quantity, unit_price=line.product.price)
-        for line in lines
-    ])
+    items = []
     for line in lines:
-        line.product.reserved += line.quantity
-    Product.objects.bulk_update([line.product for line in lines], ["reserved"])
+        from_w1 = min(line.product.available_w1, line.quantity)
+        from_w2 = line.quantity - from_w1
+        line.product.reserved += from_w1
+        line.product.reserved_w2 += from_w2
+        items.append(OrderLine(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
+                               quantity=line.quantity, unit_price=line.product.price, allocated_w2=from_w2))
+    OrderLine.objects.bulk_create(items)
+    Product.objects.bulk_update([line.product for line in lines], ["reserved", "reserved_w2"])
     return order, None
 
 
@@ -52,14 +55,19 @@ def release_reservation(order, *, consume=False):
     }
     for line in lines:
         product = products[line.product_id]
-        product.reserved -= line.quantity
+        product.reserved -= line.allocated_w1
+        product.reserved_w2 -= line.allocated_w2
         if consume:
-            product.stock -= line.quantity
-    Product.objects.bulk_update(products.values(), ["stock", "reserved"] if consume else ["reserved"])
+            product.stock -= line.allocated_w1
+            product.stock_w2 -= line.allocated_w2
+    fields = ["reserved", "reserved_w2"]
+    if consume:
+        fields += ["stock", "stock_w2"]
+    Product.objects.bulk_update(products.values(), fields)
 
 
 @transaction.atomic
-def deliver_payment(number, event_id, outcome, *, buyer=None):
+def enqueue_payment(number, event_id, outcome, *, buyer=None):
     if outcome not in PaymentEvent.Outcome.values:
         raise ValueError("Unknown payment outcome")
     if buyer is None:
@@ -70,23 +78,39 @@ def deliver_payment(number, event_id, outcome, *, buyer=None):
     if buyer is not None:
         orders = orders.filter(buyer=buyer)
     order = get_object_or_404(orders, number=number)
-    if buyer is not None and order.status != Order.Status.PENDING:
+    pending = order.status == Order.Status.PENDING
+    if buyer is not None and not pending:
+        event = PaymentEvent.objects.filter(event_id=event_id, order=order).first()
+        if event is not None:
+            return "duplicate" if event.outcome == outcome else "conflict"
         return "closed"
     event, created = PaymentEvent.objects.get_or_create(
-        event_id=event_id, defaults={"order": order, "outcome": outcome},
+        event_id=event_id, defaults={"order": order, "outcome": outcome, "queued": pending},
     )
     if not created:
         return "duplicate" if event.order_id == order.pk and event.outcome == outcome else "conflict"
-    if order.status != Order.Status.PENDING:
+    if not pending:
         return "closed"
+    order.status = Order.Status.PROCESSING
+    order.save(update_fields=["status"])
+    return "queued"
 
-    success = outcome == PaymentEvent.Outcome.SUCCESS
+
+@transaction.atomic
+def process_next_payment():
+    event = PaymentEvent.objects.select_for_update(skip_locked=True).filter(queued=True).order_by("pk").first()
+    if event is None:
+        return None
+    order = Order.objects.select_for_update().get(pk=event.order_id)
+    success = event.outcome == PaymentEvent.Outcome.SUCCESS
     release_reservation(order, consume=success)
     order.failure = "" if success else Order.Failure.DECLINED
     order.status = Order.Status.PAID if success else Order.Status.FAILED
     order.paid_amount = order.total if success else ZERO
     order.save(update_fields=["failure", "status", "paid_amount"])
-    return "applied"
+    event.queued = False
+    event.save(update_fields=["queued"])
+    return event.pk
 
 
 @transaction.atomic
@@ -116,10 +140,12 @@ def fulfill_line(number, line_id, action, quantity):
         return None
     if action == "return" and 0 < quantity <= line.shipped - line.returned:
         product = Product.objects.select_for_update().get(pk=line.product_id)
-        product.stock += quantity
-        if product.stock > 9223372036854775807:
+        to_w1 = min(quantity, line.shipped_w1 - line.returned_w1)
+        product.stock += to_w1
+        product.stock_w2 += quantity - to_w1
+        if max(product.stock, product.stock_w2) > 9223372036854775807:
             return "Возврат превышает допустимый физический остаток."
-        product.save(update_fields=["stock"])
+        product.save(update_fields=["stock", "stock_w2"])
         line.returned += quantity
         line.save(update_fields=["returned"])
         return None

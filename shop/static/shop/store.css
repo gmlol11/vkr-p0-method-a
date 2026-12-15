@@ -137,7 +137,7 @@ textarea { resize: vertical; }
 .notice { border-radius: 7px; padding: 10px 12px; background: var(--blue-paper); font-size: .9rem; }
 .notice.success, .status.paid { color: var(--good); background: var(--good-bg); }
 .notice.error, .status.payment_failed { color: var(--error); background: var(--error-bg); }
-.status.pending_payment { color: var(--amber); background: var(--amber-bg); }
+.status.pending_payment, .status.payment_processing { color: var(--amber); background: var(--amber-bg); }
 .status.cancelled { color: #434b5a; background: #eef0f2; }
 .execution-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
 .event-id { overflow-wrap: anywhere; margin-top: 6px; }

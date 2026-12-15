@@ -4,11 +4,11 @@ from django.core.management.base import BaseCommand, CommandError
 from django.http import Http404
 
 from shop.models import PaymentEvent
-from shop.services import deliver_payment
+from shop.services import enqueue_payment
 
 
 class Command(BaseCommand):
-    help = "Доставляет или повторяет учебное уведомление об оплате. Реальных платежей нет."
+    help = "Ставит учебное уведомление в очередь или повторяет доставку. Реальных платежей нет."
 
     def add_arguments(self, parser):
         parser.add_argument("order_number", type=UUID)
@@ -17,13 +17,13 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         try:
-            result = deliver_payment(options["order_number"], options["event_id"], options["outcome"])
+            result = enqueue_payment(options["order_number"], options["event_id"], options["outcome"])
         except Http404 as exc:
             raise CommandError("Заказ не найден.") from exc
         if result == "conflict":
             raise CommandError("conflict: этот идентификатор уже использован с другими данными.")
         self.stdout.write({
-            "applied": "applied: уведомление обработано.",
+            "queued": "queued: уведомление сохранено и ожидает обработчика.",
             "duplicate": "duplicate: событие уже получено; изменений нет.",
             "closed": "closed: оплата закрыта; финансовый результат не изменён.",
         }[result])

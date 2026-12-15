@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST, require_safe
 from .cart import CART_KEY, can_fulfill, contents, read_lines, total_for
 from .forms import MAX_LINE_QUANTITY, CheckoutForm, EmailLoginForm, PaymentForm, QuantityForm, RegistrationForm
 from .models import Order, Product, User
-from .services import cancel_order, create_order, deliver_payment, fulfill_line, sign_quote
+from .services import STOCK_SHORTAGE, cancel_order, create_order, enqueue_payment, fulfill_line, sign_quote
 
 
 def buyer_required(view):
@@ -126,6 +126,7 @@ def checkout(request):
     if not cart:
         messages.error(request, "Корзина пуста. Добавьте товары перед оформлением.")
         return redirect("cart")
+    shortage = False
     if request.method == "POST" and form.is_valid():
         order, error = create_order(request.user, cart, form.cleaned_data)
         if order is not None:
@@ -133,10 +134,14 @@ def checkout(request):
             messages.success(request, "Заказ создан. Теперь его можно оплатить.")
             return redirect("order", number=order.number)
         form.add_error(None, error)
+        shortage = error == STOCK_SHORTAGE
     context = cart_context(request)
-    return render(request, "shop/checkout.html", {
+    response = render(request, "shop/checkout.html", {
         **context, "form": form, "quote": sign_quote(context["lines"]),
     })
+    if shortage:
+        response.headers["X-Checkout-Result"] = "insufficient-stock"
+    return response
 
 
 @never_cache
@@ -160,6 +165,7 @@ def order_detail(request, number):
         "can_cancel": order.status == Order.Status.PENDING,
         "can_pay": not request.user.is_staff and order.status == Order.Status.PENDING,
         "can_fulfill": request.user.is_staff and order.status == Order.Status.PAID,
+        "processing": order.status == Order.Status.PROCESSING,
         "event_id": uuid4(),
     })
 
@@ -173,12 +179,12 @@ def payment(request, number):
         get_object_or_404(Order, buyer=request.user, number=number)
         messages.error(request, "Проверьте учебный исход оплаты и идентификатор события.")
     else:
-        result = deliver_payment(number, form.cleaned_data["event_id"] or uuid4(),
+        result = enqueue_payment(number, form.cleaned_data["event_id"] or uuid4(),
                                  form.cleaned_data["outcome"], buyer=request.user)
         if result == "conflict":
             messages.error(request, "Идентификатор события уже использован с другими данными.")
-        elif result != "applied":
-            messages.info(request, "Попытка уже завершена. Повторная оплата недоступна.")
+        elif result != "queued":
+            messages.info(request, "Заявка уже принята или оплата закрыта. Повторная оплата недоступна.")
     return redirect("order", number=number)
 
 

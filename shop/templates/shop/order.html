@@ -1,5 +1,7 @@
 {% extends 'shop/base.html' %}
+{% load static %}
 {% block title %}Заказ {{ order.number }}{% endblock %}
+{% block head %}{% if processing %}<script defer src="{% static 'shop/payment-status.js' %}"></script>{% endif %}{% endblock %}
 {% block content %}
   {% if user.is_staff %}<a class="back" href="{% url 'admin:shop_order_changelist' %}">← Все заказы</a>{% else %}<a class="back" href="{% url 'orders' %}">← Мои заказы</a>{% endif %}
   <div class="page-heading order-heading">
@@ -15,6 +17,10 @@
           <div class="order-line">
             <div class="summary-row"><div><p class="eyebrow muted">{{ line.sku }}</p>{{ line.name }}<small>{{ line.quantity }} × {{ line.unit_price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>
             <small>Отгружено: {{ line.shipped }} из {{ line.quantity }} · Возвращено: {{ line.returned }}</small>
+            {% if user.is_staff %}
+              <small>W1: {{ line.allocated_w1 }} в заказе · {{ line.shipped_w1 }} отгружено · {{ line.returned_w1 }} возвращено</small>
+              <small>W2: {{ line.allocated_w2 }} в заказе · {{ line.shipped_w2 }} отгружено · {{ line.returned_w2 }} возвращено</small>
+            {% endif %}
             {% if can_fulfill %}
               <div class="execution-actions">
                 {% if line.shipped < line.quantity %}
@@ -43,6 +49,7 @@
       <div class="summary-row"><span>Подтверждённая оплата</span><strong class="money">{{ order.paid_amount|floatformat:2 }} ₽</strong></div>
       <div class="summary-row"><span>Сумма возвратов</span><strong class="money">{{ order.refund_total|floatformat:2 }} ₽</strong></div>
       <div class="summary-row"><span>После возвратов</span><strong class="money">{{ order.net_paid|floatformat:2 }} ₽</strong></div>
+      {% if processing %}<p class="notice" id="payment-processing" role="status">Заявка принята. Резерв удерживается до подтверждения. <a href="{% url 'order' order.number %}">Обновить статус</a></p>{% endif %}
       {% if can_pay %}
         <p class="summary-help">Выберите результат имитации. Реальные деньги не списываются. Попытка одна.</p>
         <form method="post" action="{% url 'pay' order.number %}" class="stack-form">

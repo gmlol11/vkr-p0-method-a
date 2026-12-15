@@ -48,8 +48,10 @@ class Product(models.Model):
     price = models.DecimalField("Цена, ₽", max_digits=12, decimal_places=2, validators=[
         MinValueValidator(Decimal("0.01")),
     ])
-    stock = models.PositiveBigIntegerField("Физическое наличие")
-    reserved = models.PositiveBigIntegerField("Резерв", default=0, editable=False)
+    stock = models.PositiveBigIntegerField("W1 · Физическое наличие")
+    reserved = models.PositiveBigIntegerField("W1 · Резерв", default=0, editable=False)
+    stock_w2 = models.PositiveBigIntegerField("W2 · Физическое наличие", default=0)
+    reserved_w2 = models.PositiveBigIntegerField("W2 · Резерв", default=0, editable=False)
 
     class Meta:
         ordering = ("sku",)
@@ -58,11 +60,20 @@ class Product(models.Model):
         constraints = [
             models.CheckConstraint(condition=Q(price__gt=0), name="shop_price_positive"),
             models.CheckConstraint(condition=Q(stock__gte=F("reserved")), name="shop_stock_covers_reserve"),
+            models.CheckConstraint(condition=Q(stock_w2__gte=F("reserved_w2")), name="shop_w2_stock_covers_reserve"),
         ]
 
     @property
     def available_stock(self):
+        return self.available_w1 + self.available_w2
+
+    @property
+    def available_w1(self):
         return self.stock - self.reserved
+
+    @property
+    def available_w2(self):
+        return self.stock_w2 - self.reserved_w2
 
     def __str__(self):
         return f"{self.sku} · {self.name}"
@@ -71,6 +82,7 @@ class Product(models.Model):
 class Order(models.Model):
     class Status(models.TextChoices):
         PENDING = "pending_payment", "Ожидает оплаты"
+        PROCESSING = "payment_processing", "Ожидает подтверждения оплаты"
         PAID = "paid", "Оплачен"
         FAILED = "payment_failed", "Ошибка оплаты"
         CANCELLED = "cancelled", "Отменён"
@@ -132,6 +144,7 @@ class OrderLine(models.Model):
     unit_price = models.DecimalField("Цена за шт., ₽", max_digits=12, decimal_places=2)
     shipped = models.PositiveIntegerField("Отгружено", default=0)
     returned = models.PositiveIntegerField("Возвращено", default=0)
+    allocated_w2 = models.PositiveIntegerField("Распределено на W2", default=0, editable=False)
 
     class Meta:
         ordering = ("pk",)
@@ -142,11 +155,32 @@ class OrderLine(models.Model):
             models.CheckConstraint(condition=Q(quantity__gt=0), name="shop_line_quantity_positive"),
             models.CheckConstraint(condition=Q(quantity__gte=F("shipped")), name="shop_line_shipped_limit"),
             models.CheckConstraint(condition=Q(shipped__gte=F("returned")), name="shop_line_returned_limit"),
+            models.CheckConstraint(condition=Q(quantity__gte=F("allocated_w2")), name="shop_line_w2_limit"),
         ]
 
     @property
     def subtotal(self):
         return self.unit_price * self.quantity
+
+    @property
+    def allocated_w1(self):
+        return self.quantity - self.allocated_w2
+
+    @property
+    def shipped_w1(self):
+        return min(self.shipped, self.allocated_w1)
+
+    @property
+    def shipped_w2(self):
+        return self.shipped - self.shipped_w1
+
+    @property
+    def returned_w1(self):
+        return min(self.returned, self.shipped_w1)
+
+    @property
+    def returned_w2(self):
+        return self.returned - self.returned_w1
 
     def __str__(self):
         return self.name
@@ -160,3 +194,8 @@ class PaymentEvent(models.Model):
     event_id = models.UUIDField(primary_key=True, editable=False)
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="payment_events")
     outcome = models.CharField(max_length=7, choices=Outcome.choices)
+    queued = models.BooleanField(default=False, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=("order",), condition=Q(queued=True),
+                                               name="shop_one_queued_payment_per_order")]

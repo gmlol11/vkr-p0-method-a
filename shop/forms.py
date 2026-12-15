@@ -68,7 +68,8 @@ class PaymentForm(forms.Form):
 
 
 class ProductAdminForm(forms.ModelForm):
-    stock = WholeNumberField(label="Физическое наличие", min_value=0, max_value=9223372036854775807)
+    stock = WholeNumberField(label="W1 · Физическое наличие", min_value=0, max_value=9223372036854775807)
+    stock_w2 = WholeNumberField(label="W2 · Физическое наличие", min_value=0, max_value=9223372036854775807)
 
     class Meta:
         model = Product
@@ -78,7 +79,13 @@ class ProductAdminForm(forms.ModelForm):
     def clean_stock(self):
         stock = self.cleaned_data["stock"]
         if stock < self.instance.reserved:
-            raise forms.ValidationError(f"Физическое наличие не может быть меньше резерва ({self.instance.reserved} шт.).")
+            raise forms.ValidationError(f"Наличие W1 не может быть меньше резерва ({self.instance.reserved} шт.).")
+        return stock
+
+    def clean_stock_w2(self):
+        stock = self.cleaned_data["stock_w2"]
+        if stock < self.instance.reserved_w2:
+            raise forms.ValidationError(f"Наличие W2 не может быть меньше резерва ({self.instance.reserved_w2} шт.).")
         return stock
 
     def clean_image(self):

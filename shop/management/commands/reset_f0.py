@@ -16,6 +16,8 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument("--yes", action="store_true", help="Подтверждение сброса данных магазина.")
+        parser.add_argument("--warehouses", choices=("single", "split"), default="single",
+                            help="single: всё на W1; split: функциональная раскладка P2.")
 
     def handle(self, *args, **options):
         if not options["yes"]:
@@ -27,13 +29,16 @@ class Command(BaseCommand):
             if data["id"] != "F0" or data["currency"] != "RUB":
                 raise ValueError("Ожидается набор F0 в рублях.")
             products = []
+            split_w2 = {"P-A": 3, "P-B": 2} if options["warehouses"] == "split" else {}
             for row in data["products"]:
                 relative = Path(row["image"])
                 source = manifest.parent / relative
                 if relative.parent != Path("assets") or not source.is_file():
                     raise ValueError(f"Изображение F0 не найдено: {relative}")
+                stock_w2 = split_w2.get(row["sku"], 0)
                 product = Product(sku=row["sku"], name=row["name"], description=row["description"],
-                                  image=f"f0/{relative.name}", price=Decimal(row["price_rub"]), stock=row["stock"])
+                                  image=f"f0/{relative.name}", price=Decimal(row["price_rub"]),
+                                  stock=row["stock"] - stock_w2, stock_w2=stock_w2)
                 product.full_clean(validate_unique=False, validate_constraints=False)
                 products.append((product, source))
         except (OSError, KeyError, ValueError) as exc:
