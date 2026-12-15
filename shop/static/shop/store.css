@@ -140,6 +140,8 @@ textarea { resize: vertical; }
 .status.pending_payment, .status.payment_processing { color: var(--amber); background: var(--amber-bg); }
 .status.cancelled { color: #434b5a; background: #eef0f2; }
 .execution-actions { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; }
+.part-settlement { margin-top: 12px; }
+.part-settlement summary { cursor: pointer; margin-bottom: 8px; }
 .event-id { overflow-wrap: anywhere; margin-top: 6px; }
 .errorlist { color: var(--error); padding: 0; list-style: none; font-size: .86rem; }
 .field .errorlist { margin-top: 5px; }

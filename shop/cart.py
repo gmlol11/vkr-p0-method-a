@@ -33,6 +33,8 @@ def read_lines(cart, *, lock=False):
     products = Product.objects.filter(pk__in=cart).order_by("pk")
     if lock:
         products = products.select_for_update()
+    else:
+        products = products.select_related("seller")
     return [CartLine(product, cart[str(product.pk)]) for product in products]
 
 

@@ -2,7 +2,7 @@ from django import forms
 from django.contrib.auth.forms import AuthenticationForm
 from django.core.validators import RegexValidator
 
-from .models import Order, PaymentEvent, Product, User
+from .models import Order, PaymentEvent, Product, Seller, User
 
 MAX_LINE_QUANTITY = 2147483647
 
@@ -65,6 +65,13 @@ class CheckoutForm(forms.ModelForm):
 class PaymentForm(forms.Form):
     outcome = forms.ChoiceField(choices=PaymentEvent.Outcome.choices, initial=PaymentEvent.Outcome.SUCCESS)
     event_id = forms.UUIDField(required=False)
+
+
+class SellerAdminForm(forms.ModelForm):
+    class Meta:
+        model = Seller
+        fields = ("rate",)
+        localized_fields = ("rate",)
 
 
 class ProductAdminForm(forms.ModelForm):

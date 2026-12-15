@@ -7,6 +7,7 @@
     <section class="detail-copy">
       <p class="eyebrow muted">Код товара · {{ product.sku }}</p>
       <h1>{{ product.name }}</h1>
+      <p class="muted">Продавец: {{ product.seller.name }}</p>
       <p class="detail-description">{{ product.description }}</p>
       <div class="detail-price"><strong class="money">{{ product.price|floatformat:2 }} ₽</strong><span class="stock {% if not product.available_stock %}stock-out{% endif %}">{% if product.available_stock %}Доступно: {{ product.available_stock }} шт.{% else %}Нет в наличии (0 шт.){% endif %}</span></div>
       {% if product.available_stock %}

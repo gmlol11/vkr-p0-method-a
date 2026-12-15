@@ -3,9 +3,12 @@ from decimal import Decimal
 
 from django.contrib.auth.base_user import BaseUserManager
 from django.contrib.auth.models import AbstractUser
-from django.core.validators import MinValueValidator, RegexValidator
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 from django.db.models import F, Q
+from django.utils.functional import cached_property
+
+from .settlement import settle
 
 
 class UserManager(BaseUserManager):
@@ -37,8 +40,32 @@ class User(AbstractUser):
     REQUIRED_FIELDS = []
     objects = UserManager()
 
+    @property
+    def is_seller(self):
+        return hasattr(self, "seller_profile")
+
+
+class Seller(models.Model):
+    code = models.CharField("Код", max_length=32, unique=True)
+    name = models.CharField("Название", max_length=200)
+    rate = models.DecimalField("Ставка комиссии, %", max_digits=5, decimal_places=2, validators=[
+        MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100")),
+    ])
+    account = models.OneToOneField(User, null=True, blank=True, on_delete=models.SET_NULL,
+                                   related_name="seller_profile")
+
+    class Meta:
+        ordering = ("code",)
+        verbose_name = "продавец"
+        verbose_name_plural = "продавцы"
+        constraints = [models.CheckConstraint(condition=Q(rate__gte=0, rate__lte=100), name="shop_seller_rate_range")]
+
+    def __str__(self):
+        return f"{self.code} · {self.name}"
+
 
 class Product(models.Model):
+    seller = models.ForeignKey(Seller, on_delete=models.PROTECT, verbose_name="Продавец")
     sku = models.CharField("Код товара", max_length=48, unique=True, validators=[
         RegexValidator(r"\A[A-Za-z0-9_-]+\Z", "Используйте латинские буквы, цифры, дефис или подчёркивание."),
     ])
@@ -135,8 +162,33 @@ class Order(models.Model):
         return self.paid_amount - self.refund_total
 
 
+class OrderPart(models.Model):
+    number = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="parts")
+    seller = models.ForeignKey(Seller, on_delete=models.PROTECT)
+    seller_code = models.CharField(max_length=32)
+    seller_name = models.CharField(max_length=200)
+    rate = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        ordering = ("seller_code", "pk")
+        constraints = [models.UniqueConstraint(fields=("order", "seller"), name="shop_one_part_per_seller")]
+
+    @cached_property
+    def subtotal(self):
+        return sum((line.subtotal for line in self.lines.all()), Decimal("0.00"))
+
+    @cached_property
+    def settlement(self):
+        if self.order.status != Order.Status.PAID:
+            return settle(Decimal("0.00"), Decimal("0.00"), self.rate)
+        refunds = sum((line.unit_price * line.returned for line in self.lines.all()), Decimal("0.00"))
+        return settle(self.subtotal, refunds, self.rate)
+
+
 class OrderLine(models.Model):
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="lines")
+    part = models.ForeignKey(OrderPart, on_delete=models.CASCADE, related_name="lines")
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     sku = models.CharField("Код товара", max_length=48)
     name = models.CharField("Название", max_length=200)

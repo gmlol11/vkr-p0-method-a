@@ -17,6 +17,7 @@
           <div class="product-copy">
             <p class="eyebrow muted">{{ product.sku }}</p>
             <h3><a href="{% url 'product' product.sku %}">{{ product.name }}</a></h3>
+            <p class="product-description">Продавец: {{ product.seller.name }}</p>
             <p class="product-description">{{ product.description }}</p>
             <div class="product-meta"><strong class="money">{{ product.price|floatformat:2 }} ₽</strong><span class="stock {% if not product.available_stock %}stock-out{% endif %}">{% if product.available_stock %}Доступно: {{ product.available_stock }} шт.{% else %}Нет в наличии{% endif %}</span></div>
           </div>

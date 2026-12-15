@@ -15,7 +15,7 @@ from django.views.decorators.http import require_POST, require_safe
 
 from .cart import CART_KEY, can_fulfill, contents, read_lines, total_for
 from .forms import MAX_LINE_QUANTITY, CheckoutForm, EmailLoginForm, PaymentForm, QuantityForm, RegistrationForm
-from .models import Order, Product, User
+from .models import Order, OrderLine, OrderPart, Product, User
 from .services import STOCK_SHORTAGE, cancel_order, create_order, enqueue_payment, fulfill_line, sign_quote
 
 
@@ -23,7 +23,7 @@ def buyer_required(view):
     @login_required
     @wraps(view)
     def checked(request, *args, **kwargs):
-        if request.user.is_staff:
+        if request.user.is_staff or request.user.is_seller:
             raise PermissionDenied("Это действие доступно только покупателю.")
         return view(request, *args, **kwargs)
     return checked
@@ -33,6 +33,11 @@ class ShopLoginView(LoginView):
     template_name = "shop/login.html"
     authentication_form = EmailLoginForm
     redirect_authenticated_user = True
+
+    def get_default_redirect_url(self):
+        if self.request.user.is_authenticated and self.request.user.is_seller:
+            return reverse("seller_parts")
+        return super().get_default_redirect_url()
 
 
 @never_cache
@@ -64,7 +69,7 @@ def logout(request):
 
 @require_safe
 def catalog(request):
-    return render(request, "shop/catalog.html", {"products": Product.objects.all()})
+    return render(request, "shop/catalog.html", {"products": Product.objects.select_related("seller")})
 
 
 @require_safe
@@ -156,14 +161,16 @@ def order_history(request):
 @login_required
 @require_safe
 def order_detail(request, number):
-    orders = Order.objects.prefetch_related("lines", "payment_events")
+    if request.user.is_seller and not request.user.is_staff:
+        raise PermissionDenied
+    orders = Order.objects.prefetch_related("lines", "parts__lines", "payment_events")
     if not request.user.is_staff:
         orders = orders.filter(buyer=request.user)
     order = get_object_or_404(orders, number=number)
     return render(request, "shop/order.html", {
         "order": order,
         "can_cancel": order.status == Order.Status.PENDING,
-        "can_pay": not request.user.is_staff and order.status == Order.Status.PENDING,
+        "can_pay": not (request.user.is_staff or request.user.is_seller) and order.status == Order.Status.PENDING,
         "can_fulfill": request.user.is_staff and order.status == Order.Status.PAID,
         "processing": order.status == Order.Status.PROCESSING,
         "event_id": uuid4(),
@@ -191,6 +198,8 @@ def payment(request, number):
 @login_required
 @require_POST
 def cancellation(request, number):
+    if request.user.is_seller and not request.user.is_staff:
+        raise PermissionDenied
     if cancel_order(request.user, number):
         messages.success(request, "Заказ отменён, резерв освобождён.")
     else:
@@ -213,6 +222,54 @@ def line_action(request, number, line_id, action):
         else:
             messages.success(request, "Отгрузка учтена." if action == "ship" else "Возврат учтён.")
     return redirect("order", number=number)
+
+
+def seller_required(view):
+    @login_required
+    @wraps(view)
+    def checked(request, *args, **kwargs):
+        if not request.user.is_seller or request.user.is_staff:
+            raise PermissionDenied
+        return view(request, *args, **kwargs)
+    return checked
+
+
+def own_parts(request):
+    return OrderPart.objects.filter(seller=request.user.seller_profile).select_related("order").prefetch_related("lines")
+
+
+@never_cache
+@seller_required
+@require_safe
+def seller_parts(request):
+    return render(request, "shop/seller_parts.html", {"parts": own_parts(request).order_by("-order__created_at", "-pk")})
+
+
+@never_cache
+@seller_required
+@require_safe
+def seller_part(request, number):
+    part = get_object_or_404(own_parts(request), number=number)
+    return render(request, "shop/seller_part.html", {
+        "part": part, "can_fulfill": part.order.status == Order.Status.PAID, "seller_mode": True,
+    })
+
+
+@seller_required
+@require_POST
+def seller_line_action(request, number, line_id, action):
+    seller = request.user.seller_profile
+    get_object_or_404(OrderLine.objects.filter(part__seller=seller, part__number=number), pk=line_id)
+    form = QuantityForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Количество должно быть положительным целым числом.")
+    else:
+        error = fulfill_line(number, line_id, action, form.cleaned_data["quantity"], seller=seller)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "Отгрузка учтена." if action == "ship" else "Возврат учтён.")
+    return redirect("seller_part", number=number)
 
 
 def forbidden(request, exception):

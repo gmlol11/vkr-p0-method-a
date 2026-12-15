@@ -1,0 +1,7 @@
+{% with values=part.settlement %}
+  <div class="summary-row"><span>Исходная оплата части</span><strong class="money">{{ values.paid|floatformat:2 }} ₽</strong></div>
+  <div class="summary-row"><span>Возвраты части</span><strong class="money">{{ values.refunds|floatformat:2 }} ₽</strong></div>
+  <div class="summary-row"><span>База комиссии</span><strong class="money">{{ values.base|floatformat:2 }} ₽</strong></div>
+  <div class="summary-row"><span>Комиссия ({{ part.rate|floatformat:2 }}%)</span><strong class="money">{{ values.commission|floatformat:2 }} ₽</strong></div>
+  <div class="summary-row summary-total"><span>К выплате</span><strong class="money">{{ values.payout|floatformat:2 }} ₽</strong></div>
+{% endwith %}

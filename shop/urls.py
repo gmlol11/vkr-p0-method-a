@@ -19,4 +19,8 @@ urlpatterns = [
     path("orders/<uuid:number>/cancel/", views.cancellation, name="cancel"),
     path("orders/<uuid:number>/lines/<int:line_id>/ship/", views.line_action, {"action": "ship"}, name="ship"),
     path("orders/<uuid:number>/lines/<int:line_id>/return/", views.line_action, {"action": "return"}, name="return"),
+    path("seller/", views.seller_parts, name="seller_parts"),
+    path("seller/parts/<uuid:number>/", views.seller_part, name="seller_part"),
+    path("seller/parts/<uuid:number>/lines/<int:line_id>/ship/", views.seller_line_action, {"action": "ship"}, name="seller_ship"),
+    path("seller/parts/<uuid:number>/lines/<int:line_id>/return/", views.seller_line_action, {"action": "return"}, name="seller_return"),
 ]

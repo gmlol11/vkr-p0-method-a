@@ -12,7 +12,7 @@
     </section>
     <aside class="summary" aria-label="Сумма заказа">
       <h2>Ваш заказ</h2>
-      {% for line in lines %}<div class="summary-row order-line"><div>{{ line.product.name }}<small>{{ line.quantity }} × {{ line.product.price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>{% endfor %}
+      {% for line in lines %}<div class="summary-row order-line"><div>{{ line.product.name }}<small>{{ line.product.seller.name }} · {{ line.quantity }} × {{ line.product.price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>{% endfor %}
       <div class="summary-row muted"><span>Доставка</span><span>0,00 ₽</span></div>
       <div class="summary-row summary-total"><span>Итого</span><strong class="money">{{ total|floatformat:2 }} ₽</strong></div>
       <button class="button full" type="submit" {% if not can_checkout %}disabled{% endif %}>Подтвердить заказ <span aria-hidden="true">→</span></button>

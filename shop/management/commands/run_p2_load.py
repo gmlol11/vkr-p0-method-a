@@ -40,7 +40,7 @@ def prepare_groups():
         raise CommandError("Сначала загрузите F0 в отдельную учебную копию.")
 
     products = Product.objects.bulk_create([
-        Product(sku=sku, name=sku, description="Учебная нагрузка P2", image=sample.image.name,
+        Product(sku=sku, seller_id=sample.seller_id, name=sku, description="Учебная нагрузка P2", image=sample.image.name,
                 price=Decimal("100.00"), stock=0, stock_w2=1) for sku in skus
     ])
     session_store = import_module(settings.SESSION_ENGINE).SessionStore

@@ -12,34 +12,14 @@
   </div>
   <div class="split">
     <div class="order-panels">
-      <section class="panel"><h2>Состав заказа</h2>
-        {% for line in order.lines.all %}
-          <div class="order-line">
-            <div class="summary-row"><div><p class="eyebrow muted">{{ line.sku }}</p>{{ line.name }}<small>{{ line.quantity }} × {{ line.unit_price|floatformat:2 }} ₽</small></div><strong class="money">{{ line.subtotal|floatformat:2 }} ₽</strong></div>
-            <small>Отгружено: {{ line.shipped }} из {{ line.quantity }} · Возвращено: {{ line.returned }}</small>
-            {% if user.is_staff %}
-              <small>W1: {{ line.allocated_w1 }} в заказе · {{ line.shipped_w1 }} отгружено · {{ line.returned_w1 }} возвращено</small>
-              <small>W2: {{ line.allocated_w2 }} в заказе · {{ line.shipped_w2 }} отгружено · {{ line.returned_w2 }} возвращено</small>
-            {% endif %}
-            {% if can_fulfill %}
-              <div class="execution-actions">
-                {% if line.shipped < line.quantity %}
-                  <form class="quantity-row" method="post" action="{% url 'ship' order.number line.pk %}">
-                    {% csrf_token %}<label class="sr-only" for="ship-{{ line.pk }}">Количество для отгрузки: {{ line.name }}</label>
-                    <input id="ship-{{ line.pk }}" name="quantity" type="number" inputmode="numeric" min="1" step="1" value="1" required><button class="button secondary compact">Отгрузить</button>
-                  </form>
-                {% endif %}
-                {% if line.returned < line.shipped %}
-                  <form class="quantity-row" method="post" action="{% url 'return' order.number line.pk %}">
-                    {% csrf_token %}<label class="sr-only" for="return-{{ line.pk }}">Количество для возврата: {{ line.name }}</label>
-                    <input id="return-{{ line.pk }}" name="quantity" type="number" inputmode="numeric" min="1" step="1" value="1" required><button class="button secondary compact">Принять возврат</button>
-                  </form>
-                {% endif %}
-              </div>
-            {% endif %}
-          </div>
-        {% endfor %}
-      </section>
+      {% for part in order.parts.all %}
+        <section class="panel">
+          <h2>{{ part.seller_name }}</h2>
+          <p class="order-number muted">Часть {{ part.number }}</p>
+          {% for line in part.lines.all %}{% include 'shop/order_line.html' %}{% endfor %}
+          {% if user.is_staff %}<details class="part-settlement"><summary>Расчёт продавца {{ part.seller_code }}</summary>{% include 'shop/settlement.html' %}</details>{% endif %}
+        </section>
+      {% endfor %}
       <section class="panel"><h2>Получатель</h2><dl class="contacts"><dt>Имя</dt><dd>{{ order.recipient }}</dd><dt>Телефон</dt><dd>{{ order.phone }}</dd><dt>Адрес</dt><dd>{{ order.address }}</dd></dl></section>
     </div>
     <aside class="summary" aria-label="Оплата">

@@ -5,8 +5,8 @@ from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .forms import EmailLoginForm, ProductAdminForm
-from .models import Order, OrderLine, Product
+from .forms import EmailLoginForm, ProductAdminForm, SellerAdminForm
+from .models import Order, OrderLine, Product, Seller
 
 admin.site.unregister(Group)
 admin.site.site_header = "Линия · Управление магазином"
@@ -24,13 +24,32 @@ class AdminLoginForm(EmailLoginForm):
 admin.site.login_form = AdminLoginForm
 
 
+@admin.register(Seller)
+class SellerAdmin(admin.ModelAdmin):
+    form = SellerAdminForm
+    list_display = ("code", "name", "rate", "account")
+    fields = ("code", "name", "account", "rate")
+    readonly_fields = ("code", "name", "account")
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductAdminForm
     list_display = ("sku", "name", "price", "stock", "reserved", "available_w1", "stock_w2", "reserved_w2", "available_w2")
     search_fields = ("sku", "name")
-    fields = ("sku", "name", "description", "image", "price", "stock", "reserved", "available_w1",
+    fields = ("sku", "name", "seller", "description", "image", "price", "stock", "reserved", "available_w1",
               "stock_w2", "reserved_w2", "available_w2")
+
+    def get_changeform_initial_data(self, request):
+        initial = super().get_changeform_initial_data(request)
+        initial.setdefault("seller", Seller.objects.filter(code="V1").values_list("pk", flat=True).first())
+        return initial
 
     @admin.display(description="W1 · Доступно")
     def available_w1(self, obj):
@@ -57,13 +76,17 @@ class ProductAdmin(admin.ModelAdmin):
 
 class OrderLineInline(admin.TabularInline):
     model = OrderLine
-    fields = readonly_fields = ("sku", "name", "quantity", "unit_price", "line_total", "shipped", "returned", "allocation")
+    fields = readonly_fields = ("sku", "name", "seller_snapshot", "quantity", "unit_price", "line_total", "shipped", "returned", "allocation")
     extra = 0
     can_delete = False
 
     @admin.display(description="Сумма, ₽")
     def line_total(self, obj):
         return obj.subtotal
+
+    @admin.display(description="Продавец в заказе")
+    def seller_snapshot(self, obj):
+        return f"{obj.part.seller_code} · {obj.part.seller_name}"
 
     @admin.display(description="Распределение W1 / W2")
     def allocation(self, obj):

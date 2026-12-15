@@ -1,0 +1,13 @@
+{% extends 'shop/base.html' %}
+{% block title %}Часть заказа{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'seller_parts' %}">← Мои части заказов</a>
+  <div class="page-heading">
+    <p class="eyebrow muted">{{ part.seller_code }} · {{ part.seller_name }}</p><h1>Часть заказа</h1>
+    <p class="order-number">{{ part.number }}</p><span class="status {{ part.order.status }}">{{ part.order.get_status_display }}</span>
+  </div>
+  <div class="split">
+    <section class="panel"><h2>Позиции части</h2>{% for line in part.lines.all %}{% include 'shop/order_line.html' %}{% endfor %}</section>
+    <aside class="summary"><h2>Расчёт по части</h2>{% include 'shop/settlement.html' %}<p class="summary-help">Учебный расчёт, без перечисления денег.</p></aside>
+  </div>
+{% endblock %}

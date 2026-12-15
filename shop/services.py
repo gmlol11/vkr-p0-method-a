@@ -3,7 +3,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404
 
 from .cart import ZERO, can_fulfill, read_lines, total_for
-from .models import Order, OrderLine, PaymentEvent, Product
+from .models import Order, OrderLine, OrderPart, PaymentEvent, Product, Seller
 
 QUOTE_SALT = "shop.checkout.v1"
 STOCK_SHORTAGE = "В корзине нет доступного количества для всех позиций. Проверьте остатки в корзине."
@@ -34,13 +34,20 @@ def create_order(buyer, cart, data):
         buyer=buyer, recipient=data["recipient"], phone=data["phone"],
         address=data["address"], total=total_for(lines),
     )
+    sellers = Seller.objects.in_bulk({line.product.seller_id for line in lines})
+    parts = OrderPart.objects.bulk_create([
+        OrderPart(order=order, seller=seller, seller_code=seller.code, seller_name=seller.name, rate=seller.rate)
+        for seller in sellers.values()
+    ])
+    parts_by_seller = {part.seller_id: part for part in parts}
     items = []
     for line in lines:
         from_w1 = min(line.product.available_w1, line.quantity)
         from_w2 = line.quantity - from_w1
         line.product.reserved += from_w1
         line.product.reserved_w2 += from_w2
-        items.append(OrderLine(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
+        items.append(OrderLine(order=order, part=parts_by_seller[line.product.seller_id],
+                               product=line.product, sku=line.product.sku, name=line.product.name,
                                quantity=line.quantity, unit_price=line.product.price, allocated_w2=from_w2))
     OrderLine.objects.bulk_create(items)
     Product.objects.bulk_update([line.product for line in lines], ["reserved", "reserved_w2"])
@@ -129,9 +136,15 @@ def cancel_order(actor, number):
 
 
 @transaction.atomic
-def fulfill_line(number, line_id, action, quantity):
-    order = get_object_or_404(Order.objects.select_for_update(), number=number)
-    line = get_object_or_404(order.lines, pk=line_id)
+def fulfill_line(number, line_id, action, quantity, *, seller=None):
+    orders = Order.objects.select_for_update()
+    if seller is None:
+        order = get_object_or_404(orders, number=number)
+        line = get_object_or_404(order.lines, pk=line_id)
+    else:
+        part = get_object_or_404(OrderPart, seller=seller, number=number)
+        order = get_object_or_404(orders, pk=part.order_id)
+        line = get_object_or_404(order.lines, pk=line_id, part=part)
     if order.status != Order.Status.PAID:
         return "Действие доступно только после подтверждения оплаты."
     if action == "ship" and 0 < quantity <= line.quantity - line.shipped:

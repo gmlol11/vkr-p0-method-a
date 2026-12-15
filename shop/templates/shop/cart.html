@@ -9,7 +9,7 @@
         {% for line in lines %}
           <li class="cart-item">
             <img src="{{ line.product.image.url }}" alt="" width="72" height="72">
-            <div class="cart-item-info"><p class="eyebrow muted">{{ line.product.sku }}</p><h2><a href="{% url 'product' line.product.sku %}">{{ line.product.name }}</a></h2><p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт. · Доступно: {{ line.product.available_stock }} шт.</p></div>
+            <div class="cart-item-info"><p class="eyebrow muted">{{ line.product.sku }}</p><h2><a href="{% url 'product' line.product.sku %}">{{ line.product.name }}</a></h2><p class="muted">Продавец: {{ line.product.seller.name }}</p><p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт. · Доступно: {{ line.product.available_stock }} шт.</p></div>
             <strong class="money cart-subtotal">{{ line.subtotal|floatformat:2 }} ₽</strong>
             <div class="cart-actions">
               <form action="{% url 'cart_update' line.product.sku %}" method="post" class="quantity-row">
@@ -26,7 +26,7 @@
         <h2>Итог корзины</h2><div class="summary-row muted"><span>Доставка</span><span>0,00 ₽</span></div>
         <div class="summary-row summary-total"><span>Итого</span><strong class="money">{{ total|floatformat:2 }} ₽</strong></div>
         {% if not can_checkout %}<p class="notice error">Измените количество или удалите недоступные позиции, чтобы продолжить.</p>
-        {% elif user.is_staff %}<p class="muted">Оформление доступно только покупателям.</p>
+        {% elif user.is_staff or user.is_seller %}<p class="muted">Оформление доступно только покупателям.</p>
         {% elif user.is_authenticated %}<a class="button full" href="{% url 'checkout' %}">Перейти к оформлению <span aria-hidden="true">→</span></a>
         {% else %}{% url 'checkout' as checkout_url %}<a class="button full" href="{% url 'login' %}?next={{ checkout_url|urlencode }}">Войти и оформить <span aria-hidden="true">→</span></a><p class="summary-help">После входа товары останутся в корзине.</p>{% endif %}
       </aside>

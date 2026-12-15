@@ -16,7 +16,7 @@
       <nav class="nav" aria-label="Основная навигация">
         <a href="{% url 'catalog' %}" {% if request.resolver_match.url_name == 'catalog' %}aria-current="page"{% endif %}>Каталог</a>
         {% if user.is_authenticated %}
-          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Управление</a>{% else %}<a href="{% url 'orders' %}">Заказы</a>{% endif %}
+          {% if user.is_staff %}<a href="{% url 'admin:index' %}">Управление</a>{% elif user.is_seller %}<a href="{% url 'seller_parts' %}">Кабинет продавца</a>{% else %}<a href="{% url 'orders' %}">Заказы</a>{% endif %}
           <form action="{% url 'logout' %}" method="post">{% csrf_token %}<button class="nav-link" type="submit">Выйти</button></form>
         {% else %}<a href="{% url 'login' %}">Войти</a>{% endif %}
         <a class="basket-link" href="{% url 'cart' %}">
