@@ -1,0 +1,29 @@
+<ul class="receipt">
+  {% for item in part.items.all %}
+    <li class="receipt-item">
+      <div class="receipt-main">
+        <div><span class="code">{{ item.sku }}</span> <strong>{{ item.name }}</strong><br>
+          <span class="muted">{{ item.quantity }} × {{ item.unit_price|floatformat:2 }} ₽</span><br>
+          <span class="muted">Отгружено: {{ item.shipped }} · Возвращено: {{ item.returned }}</span>
+          {% if show_warehouses %}<br><span class="muted">Выделено / отгружено / возвращено:<br>W1: {{ item.quantity_w1 }} / {{ item.shipped_w1 }} / {{ item.returned_w1 }} · W2: {{ item.quantity_w2 }} / {{ item.shipped_w2 }} / {{ item.returned_w2 }}</span>{% endif %}
+        </div>
+        <strong>{{ item.subtotal|floatformat:2 }} ₽</strong>
+      </div>
+      {% if can_fulfill %}
+        {% if item.can_ship or item.can_return %}
+          {% if seller_workspace %}
+            {% url 'seller_fulfillment' number=part.number item_pk=item.pk as action_url %}
+          {% else %}
+            {% url 'fulfillment' number=order.number item_pk=item.pk as action_url %}
+          {% endif %}
+          <form class="operation-form" method="post" action="{{ action_url }}">
+            {% csrf_token %}
+            <div><label for="quantity-{{ item.pk }}">Количество · {{ item.sku }}</label><input id="quantity-{{ item.pk }}" name="quantity" type="number" min="1" step="1" value="1" required></div>
+            {% if item.can_ship %}<button class="button secondary" name="operation" value="ship">Отгрузить</button>{% endif %}
+            {% if item.can_return %}<button class="button secondary" name="operation" value="return">Принять возврат</button>{% endif %}
+          </form>
+        {% endif %}
+      {% endif %}
+    </li>
+  {% endfor %}
+</ul>

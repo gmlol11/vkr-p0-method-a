@@ -1,0 +1,17 @@
+{% extends 'base.html' %}
+{% block title %}Кабинет продавца{% endblock %}
+{% block content %}
+  <h1>Кабинет продавца</h1>
+  <div class="stack">
+    {% for part in parts %}
+      <article class="panel order-row">
+        <div>
+          <h2><a href="{% url 'seller_part' number=part.number %}">Часть № {{ part.number }}</a></h2>
+          <p class="muted">{{ part.seller_name }} · {{ part.seller_id }}</p>
+        </div>
+        <span class="pill {{ part.order.status }}">{{ part.order.get_status_display }}</span>
+        <div class="history-summary">Оплачено: {{ part.settlement.paid|floatformat:2 }} ₽ · Возвращено: {{ part.settlement.refunded|floatformat:2 }} ₽ · К выплате: {{ part.settlement.payout|floatformat:2 }} ₽</div>
+      </article>
+    {% empty %}<div class="panel empty"><p>У вас пока нет частей заказов.</p></div>{% endfor %}
+  </div>
+{% endblock %}

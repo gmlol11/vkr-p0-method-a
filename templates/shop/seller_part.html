@@ -1,0 +1,18 @@
+{% extends 'base.html' %}
+{% block title %}Часть № {{ part.number }}{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'seller_parts' %}">← Кабинет продавца</a>
+  <h1>Часть заказа</h1>
+  <div class="order-heading"><span class="code">№ {{ part.number }}</span><span class="pill {{ part.order.status }}">{{ part.order.get_status_display }}</span></div>
+  <div class="split">
+    <section class="panel">
+      <h2>Товары · {{ part.seller_name }}</h2>
+      {% include 'shop/part_items.html' with show_warehouses=True seller_workspace=True %}
+    </section>
+    <section class="panel summary">
+      <h2>Расчёты по части</h2>
+      {% include 'shop/settlement.html' with show_commission=True %}
+      <p class="muted">Учебный расчёт, без реального перечисления.</p>
+    </section>
+  </div>
+{% endblock %}

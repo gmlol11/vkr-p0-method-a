@@ -1,0 +1,35 @@
+{% extends 'base.html' %}
+{% block content %}
+  <section class="hero">
+    <div class="hero-content">
+      <p class="eyebrow"><span class="dot"></span> Канцелярский магазин</p>
+      <h1>Канцелярия<br>на каждый день<span>.</span></h1>
+      <p>Для заметок, идей и порядка на рабочем столе.</p>
+    </div>
+    <svg class="hero-decoration" aria-hidden="true" viewBox="0 0 320 300" fill="none">
+      <circle cx="166" cy="152" r="116" stroke="currentColor" stroke-width="1"/>
+      <circle cx="166" cy="152" r="94" stroke="currentColor" stroke-width="1"/>
+      <path d="M166 50v204M64 152h204M94 80l144 144M94 224 238 80" stroke="currentColor" stroke-width="16"/>
+      <path d="M276 40v32m-16-16h32M49 220v26m-13-13h26" stroke="currentColor" stroke-width="3"/>
+    </svg>
+  </section>
+  <section aria-labelledby="catalog-title">
+    <div class="section-heading"><h2 id="catalog-title">Каталог</h2><span class="muted">Товаров: {{ products|length }}</span></div>
+    <div class="catalog-grid">
+      {% for product in products %}
+        <article class="product-card">
+          <a class="card-visual" href="{% url 'product' pk=product.pk %}" tabindex="-1" aria-hidden="true"><img src="{{ product.image.url }}" alt=""></a>
+          <div class="card-body">
+            <div class="card-meta"><span class="code">{{ product.sku }}</span>{% include 'shop/stock.html' %}</div>
+            <h3><a href="{% url 'product' pk=product.pk %}">{{ product.name }}</a></h3>
+            <p class="muted card-description">{{ product.description }}</p>
+            <p class="muted card-description">Продавец: {{ product.seller.name }}</p>
+            <a href="{% url 'product' pk=product.pk %}" class="card-bottom" aria-label="Открыть карточку: {{ product.name }}">
+              <strong class="price">{{ product.price|floatformat:2 }} ₽</strong><span class="arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </article>
+      {% empty %}<p class="muted">Товары пока не добавлены.</p>{% endfor %}
+    </div>
+  </section>
+{% endblock %}

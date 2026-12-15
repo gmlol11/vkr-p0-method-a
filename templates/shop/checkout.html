@@ -1,0 +1,33 @@
+{% extends 'base.html' %}
+{% block title %}Оформление заказа{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'cart' %}">← В корзину</a>
+  <h1>Оформление заказа</h1>
+  {% if error %}<p class="notice error" role="alert"{% if unavailable %} data-checkout-result="insufficient-stock"{% endif %}>{{ error }}</p>{% endif %}
+  {% if cart.lines %}
+    <div class="split">
+      <section class="panel">
+        <h2>Данные получателя</h2>
+        <p class="muted">Проверьте контакты и актуальную сумму заказа.</p>
+        <form class="data-form" method="post">
+          {% csrf_token %}<input type="hidden" name="quote" value="{{ quote }}">
+          {% include 'shop/fields.html' %}
+          {% if cart.ready %}<div class="total-row grand"><span>Итого с доставкой</span><strong>{{ cart.total|floatformat:2 }} ₽</strong></div><button class="button">Подтвердить заказ</button>
+          {% else %}<p class="notice error">В корзине есть необеспеченные позиции. Измените корзину перед подтверждением.</p>{% endif %}
+        </form>
+      </section>
+      <aside class="panel summary">
+        <h2>Состав заказа</h2>
+        <ul class="receipt">
+          {% for line in cart.lines %}
+            <li><div><strong>{{ line.product.name }}</strong><span class="muted">Продавец: {{ line.product.seller.name }}</span><span class="muted">{{ line.quantity }} × {{ line.product.price|floatformat:2 }} ₽</span>
+            {% if not line.available %}<span class="stock-error">Недостаточно: доступно {{ line.product.available }} шт.</span>{% endif %}</div>
+            <strong>{{ line.subtotal|floatformat:2 }} ₽</strong></li>
+          {% endfor %}
+        </ul>
+        <div class="total-row"><span>Доставка</span><span>0,00 ₽</span></div>
+        <div class="total-row grand"><span>Итого</span><strong>{{ cart.total|floatformat:2 }} ₽</strong></div>
+      </aside>
+    </div>
+  {% else %}<div class="panel empty"><h2>Корзина пуста</h2><a class="button" href="{% url 'catalog' %}">В каталог</a></div>{% endif %}
+{% endblock %}

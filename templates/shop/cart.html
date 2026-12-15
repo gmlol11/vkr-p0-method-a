@@ -1,0 +1,48 @@
+{% extends 'base.html' %}
+{% block title %}Корзина{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'catalog' %}">← В каталог</a>
+  <h1>Корзина</h1>
+  {% if cart.missing %}<p class="notice error">Один из товаров больше не доступен.</p>{% endif %}
+  {% if cart.lines %}
+    <div class="split">
+      <div class="stack">
+        {% for line in cart.lines %}
+          <article class="panel cart-line">
+            <a class="line-visual" href="{% url 'product' pk=line.product.pk %}" tabindex="-1" aria-hidden="true"><img src="{{ line.product.image.url }}" alt=""></a>
+            <div class="line-info">
+              <span class="code">{{ line.product.sku }}</span>
+              <h2><a href="{% url 'product' pk=line.product.pk %}">{{ line.product.name }}</a></h2>
+              <p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт.</p>
+              <p class="muted">Продавец: {{ line.product.seller.name }}</p>
+              <p class="muted">Доступно: {{ line.product.available }} шт.</p>
+              {% if not line.available %}<p class="notice error">Недостаточно товара. В корзине: {{ line.quantity }} шт.</p>{% endif %}
+            </div>
+            <div class="line-actions">
+              <form class="quantity-form" method="post" action="{% url 'cart_update' pk=line.product.pk %}">
+                {% csrf_token %}
+                <label for="quantity-{{ line.product.pk }}">Количество</label>
+                <div><input type="number" name="quantity" id="quantity-{{ line.product.pk }}" min="1" step="1" inputmode="numeric" value="{{ line.quantity }}" required><button class="button secondary">Обновить</button></div>
+              </form>
+              <form method="post" action="{% url 'cart_remove' pk=line.product.pk %}">{% csrf_token %}<button class="remove">Удалить</button></form>
+            </div>
+            <strong class="line-total">{{ line.subtotal|floatformat:2 }} ₽</strong>
+          </article>
+        {% endfor %}
+      </div>
+      <aside class="panel summary">
+        <h2>Итого</h2>
+        <div class="total-row"><span>Товары</span><span>{{ cart.total|floatformat:2 }} ₽</span></div>
+        <div class="total-row"><span>Доставка</span><span>0,00 ₽</span></div>
+        <div class="total-row grand"><span>К оформлению</span><strong>{{ cart.total|floatformat:2 }} ₽</strong></div>
+        {% if not cart.ready %}<p class="muted">Обновите количество или удалите недоступные позиции.</p>
+        {% elif user.is_staff or user.is_superuser or user.seller_profile %}<p class="muted">Оформление доступно только покупателям.</p>
+        {% else %}<a class="button full" href="{% url 'checkout' %}">Оформить заказ</a>
+          {% if not user.is_authenticated %}<p class="muted">Для оформления войдите или зарегистрируйтесь.</p>{% endif %}
+        {% endif %}
+      </aside>
+    </div>
+  {% else %}
+    <div class="panel empty"><h2>Корзина пуста</h2><p class="muted">Добавьте товары из каталога, чтобы оформить заказ.</p><a class="button" href="{% url 'catalog' %}">В каталог</a></div>
+  {% endif %}
+{% endblock %}

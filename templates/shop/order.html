@@ -1,0 +1,68 @@
+{% extends 'base.html' %}
+{% load static %}
+{% block title %}Заказ № {{ order.number }}{% endblock %}
+{% block content %}
+  {% if user.is_staff or user.is_superuser %}<a class="back" href="{% url 'admin:shop_order_changelist' %}">← Все заказы</a>
+  {% else %}<a class="back" href="{% url 'orders' %}">← Мои заказы</a>{% endif %}
+  <h1>Заказ</h1>
+  <div class="order-heading"><span class="code">№ {{ order.number }}</span><span class="pill {{ order.status }}">{{ order.get_status_display }}</span></div>
+  <div class="split">
+    <div class="stack">
+      <section class="panel">
+        <h2>Товары</h2>
+        <p class="muted">Исполнение: {{ order.fulfillment }}</p>
+        {% for part in order.parts.all %}
+          <section class="order-part">
+            <h3>{{ part.seller_name }} · {{ part.seller_id }}</h3>
+            <p class="code">Часть № {{ part.number }}</p>
+            {% include 'shop/part_items.html' with show_warehouses=staff %}
+            {% include 'shop/settlement.html' with show_commission=staff %}
+          </section>
+        {% endfor %}
+        <div class="total-row"><span>Доставка</span><span>0,00 ₽</span></div>
+        <div class="total-row grand"><span>Сумма заказа</span><strong>{{ order.total|floatformat:2 }} ₽</strong></div>
+      </section>
+      <section class="panel">
+        <h2>Получатель</h2>
+        <dl class="contacts"><div><dt>Имя</dt><dd>{{ order.recipient }}</dd></div><div><dt>Телефон</dt><dd>{{ order.phone }}</dd></div><div><dt>Адрес</dt><dd>{{ order.address }}</dd></div></dl>
+      </section>
+    </div>
+    <aside class="panel summary">
+      <h2>Оплата</h2>
+      <div class="total-row"><span>Первоначальная оплата</span><strong>{{ order.paid_amount|floatformat:2 }} ₽</strong></div>
+      <div class="total-row"><span>Возвращено</span><strong>{{ order.refund_amount|floatformat:2 }} ₽</strong></div>
+      <div class="total-row grand"><span>После возвратов</span><strong>{{ order.net_paid|floatformat:2 }} ₽</strong></div>
+      {% if order.failure %}<p class="notice error">{{ order.get_failure_display }}. Списаний нет.</p>{% endif %}
+      {% if order.cancellation %}<p class="notice">{{ order.get_cancellation_display }}.</p>{% endif %}
+      {% if processing %}
+        <p class="notice" data-payment-status="{% url 'payment_status' number=order.number %}">Уведомление в очереди. Резерв сохраняется до обработки; отмена недоступна. Страница обновится после обработки.</p>
+        <script defer src="{% static 'shop/payment-status.js' %}"></script>
+      {% endif %}
+      {% if payment_form %}
+        <p class="muted">Это учебная оплата. Деньги не списываются. Доступна одна попытка.</p>
+        <form class="data-form" method="post" action="{% url 'payment' number=order.number %}">
+          {% csrf_token %}
+          {% include 'shop/fields.html' with form=payment_form %}
+          <button class="button full">Оплатить условно</button>
+        </form>
+      {% endif %}
+      {% if can_cancel %}
+        <form class="data-form" method="post" action="{% url 'cancellation' number=order.number %}">
+          {% csrf_token %}<button class="button secondary">Отменить заказ</button>
+        </form>
+      {% endif %}
+      {% if notification_form %}
+        <details class="notification">
+          <summary>Учебное уведомление оплаты</summary>
+          <p class="muted">Уведомление доставляется для номера этого заказа. Повтор с прежним идентификатором и исходом ничего не списывает.</p>
+          {% if payment_event %}<p class="muted">Идентификатор принятого события: <code>{{ payment_event.identifier }}</code></p>{% endif %}
+          <form class="data-form" method="post" action="{% url 'payment_notification' number=order.number %}">
+            {% csrf_token %}
+            {% include 'shop/fields.html' with form=notification_form %}
+            <button class="button secondary full">Доставить уведомление</button>
+          </form>
+        </details>
+      {% endif %}
+    </aside>
+  </div>
+{% endblock %}
