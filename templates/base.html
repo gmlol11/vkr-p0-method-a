@@ -1,0 +1,38 @@
+{% load static %}
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Каталог{% endblock %} · Штрих</title>
+  <link rel="stylesheet" href="{% static 'shop/styles.css' %}">
+</head>
+<body>
+  <header class="header">
+    <div class="wrap header-inner">
+      <a class="brand" href="{% url 'catalog' %}"><span class="brand-mark" aria-hidden="true">✳</span> Штрих</a>
+      <nav class="nav" aria-label="Основная навигация">
+        <a class="catalog-link" href="{% url 'catalog' %}">Каталог</a>
+        {% if user.is_authenticated %}
+          {% if user.is_staff or user.is_superuser %}<a href="{% url 'admin:index' %}">Управление</a>
+          {% else %}<a href="{% url 'orders' %}">Заказы</a>{% endif %}
+          <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="nav-button">Выйти</button></form>
+        {% else %}
+          <a href="{% url 'login' %}">Войти</a>
+        {% endif %}
+        <a class="nav-cart" href="{% url 'cart' %}">
+          <svg aria-hidden="true" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16l-1 11H5L4 9Zm4 0 4-5 4 5"/></svg>
+          Корзина <span>{{ cart_count }}</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main class="wrap main" id="main">
+    {% if messages %}<div class="notice-list" aria-live="polite">
+      {% for message in messages %}<p class="notice {{ message.tags }}">{{ message }}</p>{% endfor %}
+    </div>{% endif %}
+    {% block content %}{% endblock %}
+  </main>
+  <footer class="footer"><div class="wrap footer-inner"><strong>✳ Штрих</strong><span>Учебный магазин · Без реальных платежей</span></div></footer>
+</body>
+</html>

@@ -1,0 +1,50 @@
+import json
+from decimal import Decimal
+from pathlib import Path
+from shutil import copyfile
+
+from django.conf import settings
+from django.contrib.sessions.models import Session
+from django.core.management.base import BaseCommand, CommandError
+from django.db import transaction
+
+from shop.models import Order, Product, User
+
+
+class Command(BaseCommand):
+    help = "Загрузить F0. Флаг --reset удаляет текущие товары, заказы, аккаунты и сессии."
+
+    def add_arguments(self, parser):
+        parser.add_argument("--reset", action="store_true", help="Вернуть учебную базу к F0 (с потерей текущих данных).")
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        fixture = json.loads((settings.BASE_DIR / "F0.json").read_text(encoding="utf-8"))
+        if fixture["id"] != "F0" or fixture["currency"] != "RUB" or fixture["orders"]:
+            raise CommandError("Ожидается исходный набор F0 в RUB без заказов.")
+        if not options["reset"] and (Product.objects.exists() or User.objects.exists() or Order.objects.exists()):
+            raise CommandError("База не пуста. Для намеренного сброса используйте load_f0 --reset.")
+
+        for entry in fixture["products"]:
+            if not (settings.BASE_DIR / entry["image"]).is_file():
+                raise CommandError(f"Нет изображения: {entry['image']}")
+
+        Session.objects.all().delete()
+        if options["reset"]:
+            Order.objects.all().delete()
+            Product.objects.all().delete()
+            User.objects.all().delete()
+
+        for entry in fixture["products"]:
+            relative_path = Path("f0") / Path(entry["image"]).name
+            target = settings.MEDIA_ROOT / relative_path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            copyfile(settings.BASE_DIR / entry["image"], target)
+            Product.objects.create(sku=entry["sku"], name=entry["name"], description=entry["description"],
+                                   image=relative_path.as_posix(), stock=entry["stock"],
+                                   price=Decimal(entry["unit_price_minor"]).scaleb(-2))
+        for entry in fixture["users"]:
+            create = User.objects.create_superuser if entry["role"] == "admin" else User.objects.create_user
+            create(email=entry["email"], password=entry["password"])
+
+        self.stdout.write(self.style.SUCCESS("F0 загружен: 4 товара, 2 покупателя, 1 администратор, 0 заказов."))

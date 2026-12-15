@@ -1,0 +1,120 @@
+import uuid
+from decimal import Decimal
+
+from django.contrib.auth.base_user import BaseUserManager
+from django.contrib.auth.models import AbstractUser
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models.functions import Lower
+
+
+ZERO = Decimal("0.00")
+
+
+def normalize_email(email):
+    return email.strip().lower()
+
+
+class UserManager(BaseUserManager):
+    def create_user(self, email, password=None, **fields):
+        if not email or not normalize_email(email):
+            raise ValueError("Email обязателен.")
+        user = self.model(email=normalize_email(email), **fields)
+        user.set_password(password)
+        user.save(using=self._db)
+        return user
+
+    def create_superuser(self, email, password=None, **fields):
+        fields.setdefault("is_staff", True)
+        fields.setdefault("is_superuser", True)
+        if not fields["is_staff"] or not fields["is_superuser"]:
+            raise ValueError("Администратору нужны оба признака: is_staff и is_superuser.")
+        return self.create_user(email, password, **fields)
+
+    def get_by_natural_key(self, email):
+        return super().get_by_natural_key(normalize_email(email))
+
+
+class User(AbstractUser):
+    username = None
+    email = models.EmailField("email", unique=True)
+    USERNAME_FIELD = "email"
+    REQUIRED_FIELDS = []
+    objects = UserManager()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(Lower("email"), name="user_email_case_unique")]
+
+
+class Product(models.Model):
+    sku = models.CharField("Код товара", max_length=48, unique=True)
+    name = models.CharField("Название", max_length=200)
+    description = models.TextField("Описание")
+    image = models.ImageField("Изображение", upload_to="products/")
+    price = models.DecimalField("Цена, ₽", max_digits=12, decimal_places=2,
+                                validators=[MinValueValidator(Decimal("0.01"))])
+    stock = models.PositiveIntegerField("Остаток")
+
+    class Meta:
+        ordering = ["sku"]
+        verbose_name = "товар"
+        verbose_name_plural = "товары"
+        constraints = [models.CheckConstraint(condition=models.Q(price__gt=0), name="product_positive_price")]
+
+    def __str__(self):
+        return f"{self.sku} · {self.name}"
+
+
+class Order(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending_payment", "Ожидает оплаты"
+        PAID = "paid", "Оплачен"
+        FAILED = "payment_failed", "Ошибка оплаты"
+
+    class Failure(models.TextChoices):
+        DECLINED = "provider_decline", "Имитатор отклонил платёж"
+        STOCK = "insufficient_stock", "Недостаточно товара на складе"
+
+    number = models.UUIDField("Номер", default=uuid.uuid4, unique=True, editable=False)
+    buyer = models.ForeignKey(User, on_delete=models.PROTECT, verbose_name="Покупатель")
+    recipient = models.CharField("Имя получателя", max_length=100)
+    phone = models.CharField("Телефон", max_length=16)
+    address = models.CharField("Адрес", max_length=500)
+    total = models.DecimalField("Сумма заказа, ₽", max_digits=30, decimal_places=2)
+    paid_amount = models.DecimalField("Подтверждённая сумма, ₽", max_digits=30, decimal_places=2, default=ZERO)
+    status = models.CharField("Состояние", choices=Status.choices, max_length=20, default=Status.PENDING)
+    failure = models.CharField("Причина отказа", choices=Failure.choices, max_length=20, blank=True)
+    created_at = models.DateTimeField("Дата создания", auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at", "-pk"]
+        verbose_name = "заказ"
+        verbose_name_plural = "заказы"
+
+    def __str__(self):
+        return str(self.number)
+
+
+class OrderItem(models.Model):
+    order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
+    product = models.ForeignKey(Product, on_delete=models.PROTECT, verbose_name="Товар каталога")
+    sku = models.CharField("Код товара", max_length=48)
+    name = models.CharField("Название", max_length=200)
+    unit_price = models.DecimalField("Цена за единицу, ₽", max_digits=12, decimal_places=2)
+    quantity = models.PositiveIntegerField("Количество")
+
+    class Meta:
+        ordering = ["pk"]
+        verbose_name = "позиция"
+        verbose_name_plural = "позиции"
+        constraints = [
+            models.UniqueConstraint(fields=["order", "product"], name="order_single_product_line"),
+            models.CheckConstraint(condition=models.Q(quantity__gt=0), name="order_item_positive_quantity"),
+        ]
+
+    @property
+    def subtotal(self):
+        return self.unit_price * self.quantity
+
+    def __str__(self):
+        return self.name
