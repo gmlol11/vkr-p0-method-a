@@ -5,7 +5,7 @@ from django.core import signing
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from .models import Order, OrderItem, PaymentEvent, Product, ZERO
+from .models import Order, OrderItem, PaymentEvent, PaymentQueueControl, Product, ZERO
 
 
 @dataclass(frozen=True)
@@ -65,30 +65,35 @@ def create_order(buyer, quantities, contacts, quote):
         return None, cart, "Состав корзины или цены изменились. Проверьте актуальную сумму и подтвердите заказ ещё раз."
 
     order = Order.objects.create(buyer=buyer, total=cart.total, **contacts)
-    OrderItem.objects.bulk_create([
-        OrderItem(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
-                  unit_price=line.product.price, quantity=line.quantity)
-        for line in cart.lines
-    ])
+    items = []
     for line in cart.lines:
-        line.product.reserved += line.quantity
-    Product.objects.bulk_update([line.product for line in cart.lines], ["reserved"])
+        from_w1 = min(line.quantity, line.product.available_w1)
+        from_w2 = line.quantity - from_w1
+        line.product.reserved += from_w1
+        line.product.reserved_w2 += from_w2
+        items.append(OrderItem(order=order, product=line.product, sku=line.product.sku, name=line.product.name,
+                               unit_price=line.product.price, quantity=line.quantity, quantity_w2=from_w2))
+    OrderItem.objects.bulk_create(items)
+    Product.objects.bulk_update([line.product for line in cart.lines], ["reserved", "reserved_w2"])
     return order, cart, None
 
 
 def release_reservation(order, *, consume=False):
-    quantities = {item.product_id: item.quantity for item in order.items.all()}
-    products = list(Product.objects.filter(pk__in=quantities).order_by("pk").select_for_update())
+    items = {item.product_id: item for item in order.items.all()}
+    products = list(Product.objects.filter(pk__in=items).order_by("pk").select_for_update())
     for product in products:
-        quantity = quantities[product.pk]
-        product.reserved -= quantity
+        item = items[product.pk]
+        product.reserved -= item.quantity_w1
+        product.reserved_w2 -= item.quantity_w2
         if consume:
-            product.stock -= quantity
-    Product.objects.bulk_update(products, ["reserved", "stock"] if consume else ["reserved"])
+            product.stock -= item.quantity_w1
+            product.stock_w2 -= item.quantity_w2
+    fields = ["reserved", "reserved_w2"] + (["stock", "stock_w2"] if consume else [])
+    Product.objects.bulk_update(products, fields)
 
 
 @transaction.atomic
-def deliver_payment(buyer, number, outcome, *, identifier=None):
+def enqueue_payment(buyer, number, outcome, *, identifier=None):
     order = get_object_or_404(Order.objects.select_for_update(), buyer=buyer, number=number)
     pending = order.status == Order.Status.PENDING
     if identifier is None and not pending:
@@ -96,7 +101,7 @@ def deliver_payment(buyer, number, outcome, *, identifier=None):
 
     event, created = PaymentEvent.objects.get_or_create(
         identifier=identifier if identifier is not None else str(uuid4()),
-        defaults={"order": order, "outcome": outcome, "applied": pending},
+        defaults={"order": order, "outcome": outcome, "applied": False, "queued": pending},
     )
     if not created:
         if event.order_id != order.pk or event.outcome != outcome:
@@ -105,13 +110,31 @@ def deliver_payment(buyer, number, outcome, *, identifier=None):
     if not pending:
         return "closed"
 
-    success = outcome == PaymentEvent.Outcome.SUCCESS
+    order.status = Order.Status.PROCESSING
+    order.save(update_fields=["status"])
+    return "queued"
+
+
+@transaction.atomic
+def process_next_payment():
+    control, _ = PaymentQueueControl.objects.select_for_update().get_or_create(pk=1)
+    if control.paused:
+        return False
+    event = PaymentEvent.objects.filter(queued=True).order_by("identifier").first()
+    if not event:
+        return False
+
+    order = Order.objects.select_for_update().get(pk=event.order_id)
+    success = event.outcome == PaymentEvent.Outcome.SUCCESS
     release_reservation(order, consume=success)
     order.status = Order.Status.PAID if success else Order.Status.FAILED
     order.failure = "" if success else Order.Failure.DECLINED
     order.paid_amount = order.total if success else ZERO
     order.save(update_fields=["status", "failure", "paid_amount"])
-    return "applied"
+    event.queued = False
+    event.applied = True
+    event.save(update_fields=["queued", "applied"])
+    return True
 
 
 @transaction.atomic
@@ -142,16 +165,22 @@ def fulfill_item(number, item_pk, operation, quantity):
     if operation == "ship":
         if quantity > item.quantity - item.shipped:
             return "Нельзя отгрузить больше оплаченного, но ещё не отгруженного количества."
+        from_w1 = min(quantity, item.quantity_w1 - item.shipped_w1)
         item.shipped += quantity
-        item.save(update_fields=["shipped"])
+        item.shipped_w2 += quantity - from_w1
+        item.save(update_fields=["shipped", "shipped_w2"])
     elif operation == "return":
         if quantity > item.shipped - item.returned:
             return "Нельзя вернуть больше отгруженного, но ещё не возвращённого количества."
         product = Product.objects.select_for_update().get(pk=item.product_id)
-        product.stock += quantity
-        product.save(update_fields=["stock"])
+        from_w1 = min(quantity, item.shipped_w1 - item.returned_w1)
+        from_w2 = quantity - from_w1
+        product.stock += from_w1
+        product.stock_w2 += from_w2
+        product.save(update_fields=["stock", "stock_w2"])
         item.returned += quantity
-        item.save(update_fields=["returned"])
+        item.returned_w2 += from_w2
+        item.save(update_fields=["returned", "returned_w2"])
     else:
         return "Неизвестная операция."
     return None

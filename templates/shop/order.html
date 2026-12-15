@@ -1,4 +1,5 @@
 {% extends 'base.html' %}
+{% load static %}
 {% block title %}Заказ № {{ order.number }}{% endblock %}
 {% block content %}
   {% if user.is_staff or user.is_superuser %}<a class="back" href="{% url 'admin:shop_order_changelist' %}">← Все заказы</a>
@@ -17,6 +18,7 @@
                 <div><span class="code">{{ item.sku }}</span> <strong>{{ item.name }}</strong><br>
                   <span class="muted">{{ item.quantity }} × {{ item.unit_price|floatformat:2 }} ₽</span><br>
                   <span class="muted">Отгружено: {{ item.shipped }} · Возвращено: {{ item.returned }}</span>
+                  {% if staff %}<br><span class="muted">Выделено / отгружено / возвращено:<br>W1: {{ item.quantity_w1 }} / {{ item.shipped_w1 }} / {{ item.returned_w1 }} · W2: {{ item.quantity_w2 }} / {{ item.shipped_w2 }} / {{ item.returned_w2 }}</span>{% endif %}
                 </div>
                 <strong>{{ item.subtotal|floatformat:2 }} ₽</strong>
               </div>
@@ -48,6 +50,10 @@
       <div class="total-row grand"><span>После возвратов</span><strong>{{ order.net_paid|floatformat:2 }} ₽</strong></div>
       {% if order.failure %}<p class="notice error">{{ order.get_failure_display }}. Списаний нет.</p>{% endif %}
       {% if order.cancellation %}<p class="notice">{{ order.get_cancellation_display }}.</p>{% endif %}
+      {% if processing %}
+        <p class="notice" data-payment-status="{% url 'payment_status' number=order.number %}">Уведомление в очереди. Резерв сохраняется до обработки; отмена недоступна. Страница обновится после обработки.</p>
+        <script defer src="{% static 'shop/payment-status.js' %}"></script>
+      {% endif %}
       {% if payment_form %}
         <p class="muted">Это учебная оплата. Деньги не списываются. Доступна одна попытка.</p>
         <form class="data-form" method="post" action="{% url 'payment' number=order.number %}">
@@ -65,7 +71,7 @@
         <details class="notification">
           <summary>Учебное уведомление оплаты</summary>
           <p class="muted">Уведомление доставляется для номера этого заказа. Повтор с прежним идентификатором и исходом ничего не списывает.</p>
-          {% if payment_event %}<p class="muted">Идентификатор обработанного события: <code>{{ payment_event.identifier }}</code></p>{% endif %}
+          {% if payment_event %}<p class="muted">Идентификатор принятого события: <code>{{ payment_event.identifier }}</code></p>{% endif %}
           <form class="data-form" method="post" action="{% url 'payment_notification' number=order.number %}">
             {% csrf_token %}
             {% include 'shop/fields.html' with form=notification_form %}

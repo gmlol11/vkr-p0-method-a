@@ -3,7 +3,7 @@
 {% block content %}
   <a class="back" href="{% url 'cart' %}">← В корзину</a>
   <h1>Оформление заказа</h1>
-  {% if error %}<p class="notice error" role="alert">{{ error }}</p>{% endif %}
+  {% if error %}<p class="notice error" role="alert"{% if unavailable %} data-checkout-result="insufficient-stock"{% endif %}>{{ error }}</p>{% endif %}
   {% if cart.lines %}
     <div class="split">
       <section class="panel">

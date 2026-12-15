@@ -64,7 +64,7 @@ button { cursor: pointer; }
 .pill { display: inline-block; background: #eef0ea; color: #354138; padding: 3px 8px; border-radius: 99px; font-size: .74rem; font-weight: 680; overflow-wrap: anywhere; }
 .pill.stock, .pill.paid { background: #e9f2db; color: #304923; }
 .pill.payment_failed { background: #fce9e4; color: #832d23; }
-.pill.pending_payment { background: #fbefcb; color: #65470a; }
+.pill.pending_payment, .pill.payment_processing { background: #fbefcb; color: #65470a; }
 .card-bottom { margin-top: auto; padding-top: 9px; display: flex; justify-content: space-between; align-items: center; gap: 4px; }
 .price { font-size: 1.12rem; overflow-wrap: anywhere; }
 .arrow { display: grid; place-items: center; width: 31px; height: 31px; border-radius: 50%; background: var(--lime); flex: none; }

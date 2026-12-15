@@ -15,7 +15,8 @@ admin.site.index_title = "Управление магазином"
 
 
 class ProductForm(forms.ModelForm):
-    stock = WholeNumberField(label="Физическое наличие", min_value=0, max_value=2147483647)
+    stock = WholeNumberField(label="Физическое наличие W1", min_value=0, max_value=2147483647)
+    stock_w2 = WholeNumberField(label="Физическое наличие W2", min_value=0, max_value=2147483647, initial=0)
     image = forms.ImageField(label="Изображение", validators=[FileExtensionValidator(["png", "jpg", "jpeg", "webp", "gif"])])
 
     class Meta:
@@ -31,24 +32,36 @@ class ProductForm(forms.ModelForm):
     def clean_stock(self):
         stock = self.cleaned_data["stock"]
         if stock < self.instance.reserved:
-            raise forms.ValidationError(f"Физическое наличие не может быть меньше резерва ({self.instance.reserved} шт.).")
+            raise forms.ValidationError(f"Физическое наличие W1 не может быть меньше резерва ({self.instance.reserved} шт.).")
+        return stock
+
+    def clean_stock_w2(self):
+        stock = self.cleaned_data["stock_w2"]
+        if stock < self.instance.reserved_w2:
+            raise forms.ValidationError(f"Физическое наличие W2 не может быть меньше резерва ({self.instance.reserved_w2} шт.).")
         return stock
 
 
 @admin.register(Product)
 class ProductAdmin(admin.ModelAdmin):
     form = ProductForm
-    list_display = ("sku", "name", "price", "stock", "reserved", "available_quantity")
+    list_display = ("sku", "name", "price", "stock", "reserved", "available_w1", "stock_w2", "reserved_w2", "available_w2")
     search_fields = ("sku", "name")
     actions = None
-    fields = ("sku", "name", "description", "image", "price", "stock", "reserved", "available_quantity")
+    warehouse_fields = ("reserved", "available_w1", "reserved_w2", "available_w2")
+    fields = ("sku", "name", "description", "image", "price", ("stock", "reserved", "available_w1"),
+              ("stock_w2", "reserved_w2", "available_w2"))
 
     def get_readonly_fields(self, request, obj=None):
-        return ("sku", "reserved", "available_quantity") if obj else ("reserved", "available_quantity")
+        return ("sku", *self.warehouse_fields) if obj else self.warehouse_fields
 
-    @admin.display(description="Доступно к покупке")
-    def available_quantity(self, obj):
-        return obj.available if obj.stock is not None else "—"
+    @admin.display(description="Доступно W1")
+    def available_w1(self, obj):
+        return obj.available_w1 if obj.stock is not None else "—"
+
+    @admin.display(description="Доступно W2")
+    def available_w2(self, obj):
+        return obj.available_w2 if obj.stock_w2 is not None else "—"
 
     def has_delete_permission(self, request, obj=None):
         return False
@@ -63,7 +76,7 @@ class ProductAdmin(admin.ModelAdmin):
 
 class ItemsInline(admin.TabularInline):
     model = OrderItem
-    fields = ("sku", "name", "unit_price", "quantity", "shipped", "returned", "line_total")
+    fields = ("sku", "name", "unit_price", "quantity", "shipped", "returned", "warehouse_split", "line_total")
     readonly_fields = fields
     extra = 0
     can_delete = False
@@ -71,6 +84,11 @@ class ItemsInline(admin.TabularInline):
     @admin.display(description="Стоимость позиции, ₽")
     def line_total(self, obj):
         return obj.subtotal
+
+    @admin.display(description="Выделено / отгружено / возвращено")
+    def warehouse_split(self, item):
+        return format_html("W1: {} / {} / {}<br>W2: {} / {} / {}", item.quantity_w1, item.shipped_w1,
+                           item.returned_w1, item.quantity_w2, item.shipped_w2, item.returned_w2)
 
     def has_add_permission(self, request, obj=None):
         return False

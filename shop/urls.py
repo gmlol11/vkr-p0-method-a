@@ -19,6 +19,7 @@ urlpatterns = [
     path("orders/", views.order_history, name="orders"),
     path("orders/<uuid:number>/", views.order_detail, name="order"),
     path("orders/<uuid:number>/pay/", views.payment, name="payment"),
+    path("orders/<uuid:number>/payment-status/", views.payment_status, name="payment_status"),
     path("orders/<uuid:number>/notify/", views.payment_notification, name="payment_notification"),
     path("orders/<uuid:number>/cancel/", views.cancellation, name="cancellation"),
     path("orders/<uuid:number>/items/<int:item_pk>/fulfill/", views.fulfillment, name="fulfillment"),
