@@ -21,7 +21,7 @@
         <ul class="receipt">
           {% for line in cart.lines %}
             <li><div><strong>{{ line.product.name }}</strong><span class="muted">{{ line.quantity }} × {{ line.product.price|floatformat:2 }} ₽</span>
-            {% if not line.available %}<span class="stock-error">Недостаточно: {{ line.product.stock }} шт. в наличии</span>{% endif %}</div>
+            {% if not line.available %}<span class="stock-error">Недостаточно: доступно {{ line.product.available }} шт.</span>{% endif %}</div>
             <strong>{{ line.subtotal|floatformat:2 }} ₽</strong></li>
           {% endfor %}
         </ul>

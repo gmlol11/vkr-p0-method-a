@@ -5,7 +5,7 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.core.validators import RegexValidator
 from django.db import IntegrityError, transaction
 
-from .models import User, normalize_email
+from .models import PaymentEvent, User, normalize_email
 
 
 class EmailLoginForm(AuthenticationForm):
@@ -57,6 +57,15 @@ class ContactForm(forms.Form):
 
 
 class PaymentForm(forms.Form):
-    outcome = forms.ChoiceField(label="Исход учебной оплаты", initial="success", choices=[
-        ("success", "Успех"), ("decline", "Отказ"),
-    ])
+    outcome = forms.ChoiceField(label="Исход учебной оплаты", initial=PaymentEvent.Outcome.SUCCESS,
+                                choices=PaymentEvent.Outcome.choices)
+
+
+class NotificationForm(forms.Form):
+    identifier = forms.CharField(label="Идентификатор события", max_length=100)
+    outcome = forms.ChoiceField(label="Исход уведомления", initial=PaymentEvent.Outcome.SUCCESS,
+                                choices=PaymentEvent.Outcome.choices)
+
+
+class FulfillmentForm(QuantityForm):
+    operation = forms.ChoiceField(choices=[("ship", "Отгрузить"), ("return", "Принять возврат")])

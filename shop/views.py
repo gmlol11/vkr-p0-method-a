@@ -9,9 +9,9 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 
-from .forms import ContactForm, PaymentForm, QuantityForm, RegistrationForm
+from .forms import ContactForm, FulfillmentForm, NotificationForm, PaymentForm, QuantityForm, RegistrationForm
 from .models import Order, Product
-from .services import create_order, pay_order, read_cart
+from .services import cancel_order, create_order, deliver_payment, fulfill_item, read_cart
 
 
 CART_KEY = "cart"
@@ -42,7 +42,7 @@ def catalog(request):
 
 def product_detail(request, pk):
     product = get_object_or_404(Product, pk=pk)
-    remaining = max(0, product.stock - cart_quantities(request).get(str(pk), 0))
+    remaining = max(0, product.available - cart_quantities(request).get(str(pk), 0))
     return render(request, "shop/product.html", {"product": product, "remaining": remaining})
 
 
@@ -65,8 +65,8 @@ def change_quantity(request, pk, *, add):
         quantity = form.cleaned_data["quantity"]
         if add:
             quantity += quantities.get(key, 0)
-        if quantity > product.stock:
-            messages.error(request, f"Недостаточно товара «{product.name}»: остаток {product.stock} шт.")
+        if quantity > product.available:
+            messages.error(request, f"Недостаточно товара «{product.name}»: доступно {product.available} шт.")
         else:
             quantities[key] = quantity
             request.session[CART_KEY] = quantities
@@ -130,7 +130,8 @@ def checkout(request):
 @never_cache
 @buyer_required
 def order_history(request):
-    return render(request, "shop/orders.html", {"orders": Order.objects.filter(buyer=request.user)})
+    orders = Order.objects.filter(buyer=request.user).prefetch_related("items")
+    return render(request, "shop/orders.html", {"orders": orders})
 
 
 @never_cache
@@ -141,8 +142,27 @@ def order_detail(request, number):
     if not staff:
         orders = orders.filter(buyer=request.user)
     order = get_object_or_404(orders, number=number)
-    payment_form = PaymentForm() if not staff and order.status == Order.Status.PENDING else None
-    return render(request, "shop/order.html", {"order": order, "payment_form": payment_form})
+    pending = order.status == Order.Status.PENDING
+    event = order.payment_events.filter(applied=True).first()
+    notification = None if staff else NotificationForm(
+        auto_id="notification_%s", initial={"identifier": event.pk, "outcome": event.outcome} if event else None,
+    )
+    return render(request, "shop/order.html", {
+        "order": order, "payment_form": PaymentForm() if not staff and pending else None,
+        "notification_form": notification, "payment_event": event, "can_cancel": pending,
+        "can_fulfill": staff and order.status == Order.Status.PAID,
+    })
+
+
+def show_delivery_result(request, result):
+    if result == "applied":
+        messages.success(request, "Учебное уведомление обработано.")
+    elif result == "duplicate":
+        messages.info(request, "Повтор уведомления: заказ, оплата и склад не изменились.")
+    elif result == "conflict":
+        messages.error(request, "Конфликт: идентификатор уже связан с другим заказом или исходом.")
+    else:
+        messages.error(request, "Оплата уже закрыта. Заказ, оплата и склад не изменились.")
 
 
 @buyer_required
@@ -152,6 +172,45 @@ def payment(request, number):
     form = PaymentForm(request.POST)
     if not form.is_valid():
         messages.error(request, "Выберите один из двух учебных исходов оплаты.")
-    elif not pay_order(request.user, number, form.cleaned_data["outcome"]):
-        messages.error(request, "Попытка оплаты уже выполнена. Состояние заказа не изменилось.")
+    else:
+        show_delivery_result(request, deliver_payment(request.user, number, form.cleaned_data["outcome"]))
+    return redirect("order", number=number)
+
+
+@buyer_required
+@require_POST
+def payment_notification(request, number):
+    get_object_or_404(Order.objects.only("pk"), buyer=request.user, number=number)
+    form = NotificationForm(request.POST)
+    if form.is_valid():
+        show_delivery_result(request, deliver_payment(request.user, number, **form.cleaned_data))
+    else:
+        messages.error(request, "Укажите идентификатор (до 100 символов) и один из двух учебных исходов.")
+    return redirect("order", number=number)
+
+
+@login_required
+@require_POST
+def cancellation(request, number):
+    if cancel_order(request.user, number):
+        messages.success(request, "Заказ отменён, резерв освобождён.")
+    else:
+        messages.error(request, "Отменить можно только заказ, который ожидает оплаты.")
+    return redirect("order", number=number)
+
+
+@login_required
+@require_POST
+def fulfillment(request, number, item_pk):
+    if not (request.user.is_staff or request.user.is_superuser):
+        raise PermissionDenied
+    form = FulfillmentForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, "Укажите положительное целое количество и допустимое действие.")
+    else:
+        error = fulfill_item(number, item_pk, **form.cleaned_data)
+        if error:
+            messages.error(request, error)
+        else:
+            messages.success(request, "Отгрузка зарегистрирована." if form.cleaned_data["operation"] == "ship" else "Возврат зарегистрирован.")
     return redirect("order", number=number)

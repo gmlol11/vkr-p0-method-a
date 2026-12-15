@@ -14,7 +14,8 @@
               <span class="code">{{ line.product.sku }}</span>
               <h2><a href="{% url 'product' pk=line.product.pk %}">{{ line.product.name }}</a></h2>
               <p class="muted">{{ line.product.price|floatformat:2 }} ₽ / шт.</p>
-              {% if not line.available %}<p class="notice error">Недостаточно товара. Остаток: {{ line.product.stock }} шт., в корзине: {{ line.quantity }} шт.</p>{% endif %}
+              <p class="muted">Доступно: {{ line.product.available }} шт.</p>
+              {% if not line.available %}<p class="notice error">Недостаточно товара. В корзине: {{ line.quantity }} шт.</p>{% endif %}
             </div>
             <div class="line-actions">
               <form class="quantity-form" method="post" action="{% url 'cart_update' pk=line.product.pk %}">

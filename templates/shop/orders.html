@@ -9,6 +9,10 @@
         <div><time class="muted" datetime="{{ order.created_at|date:'c' }}">{{ order.created_at|date:'d.m.Y, H:i' }}</time>
         <h2><a href="{% url 'order' number=order.number %}">№ {{ order.number }}</a></h2></div>
         <div class="row-status"><span class="pill {{ order.status }}">{{ order.get_status_display }}</span><strong>{{ order.total|floatformat:2 }} ₽</strong></div>
+        <div class="history-summary">
+          <p>Исполнение: {{ order.fulfillment }} · Оплата: {{ order.paid_amount|floatformat:2 }} ₽ · Возвраты: {{ order.refund_amount|floatformat:2 }} ₽ · После возвратов: {{ order.net_paid|floatformat:2 }} ₽</p>
+          <ul>{% for item in order.items.all %}<li>{{ item.name }} ({{ item.sku }}): отгружено {{ item.shipped }} из {{ item.quantity }}, возвращено {{ item.returned }}</li>{% endfor %}</ul>
+        </div>
       </article>
     {% empty %}<div class="panel empty"><h2>Заказов пока нет</h2><a class="button" href="{% url 'catalog' %}">В каталог</a></div>{% endfor %}
   </div>

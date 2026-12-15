@@ -1,10 +1,11 @@
 from dataclasses import dataclass
+from uuid import uuid4
 
 from django.core import signing
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 
-from .models import Order, OrderItem, Product, ZERO
+from .models import Order, OrderItem, PaymentEvent, Product, ZERO
 
 
 @dataclass(frozen=True)
@@ -18,7 +19,7 @@ class CartLine:
 
     @property
     def available(self):
-        return self.product.stock >= self.quantity
+        return self.product.available >= self.quantity
 
 
 @dataclass(frozen=True)
@@ -69,34 +70,88 @@ def create_order(buyer, quantities, contacts, quote):
                   unit_price=line.product.price, quantity=line.quantity)
         for line in cart.lines
     ])
+    for line in cart.lines:
+        line.product.reserved += line.quantity
+    Product.objects.bulk_update([line.product for line in cart.lines], ["reserved"])
     return order, cart, None
 
 
+def release_reservation(order, *, consume=False):
+    quantities = {item.product_id: item.quantity for item in order.items.all()}
+    products = list(Product.objects.filter(pk__in=quantities).order_by("pk").select_for_update())
+    for product in products:
+        quantity = quantities[product.pk]
+        product.reserved -= quantity
+        if consume:
+            product.stock -= quantity
+    Product.objects.bulk_update(products, ["reserved", "stock"] if consume else ["reserved"])
+
+
 @transaction.atomic
-def pay_order(buyer, number, outcome):
+def deliver_payment(buyer, number, outcome, *, identifier=None):
     order = get_object_or_404(Order.objects.select_for_update(), buyer=buyer, number=number)
+    pending = order.status == Order.Status.PENDING
+    if identifier is None and not pending:
+        return "closed"
+
+    event, created = PaymentEvent.objects.get_or_create(
+        identifier=identifier if identifier is not None else str(uuid4()),
+        defaults={"order": order, "outcome": outcome, "applied": pending},
+    )
+    if not created:
+        if event.order_id != order.pk or event.outcome != outcome:
+            return "conflict"
+        return "duplicate"
+    if not pending:
+        return "closed"
+
+    success = outcome == PaymentEvent.Outcome.SUCCESS
+    release_reservation(order, consume=success)
+    order.status = Order.Status.PAID if success else Order.Status.FAILED
+    order.failure = "" if success else Order.Failure.DECLINED
+    order.paid_amount = order.total if success else ZERO
+    order.save(update_fields=["status", "failure", "paid_amount"])
+    return "applied"
+
+
+@transaction.atomic
+def cancel_order(actor, number):
+    staff = actor.is_staff or actor.is_superuser
+    orders = Order.objects.select_for_update()
+    if not staff:
+        orders = orders.filter(buyer=actor)
+    order = get_object_or_404(orders, number=number)
     if order.status != Order.Status.PENDING:
         return False
-
-    if outcome == "decline":
-        order.failure = Order.Failure.DECLINED
-    elif outcome == "success":
-        items = list(order.items.all())
-        product_ids = [item.product_id for item in items]
-        products = {
-            product.pk: product for product in
-            Product.objects.filter(pk__in=product_ids).order_by("pk").select_for_update()
-        }
-        if any(products[item.product_id].stock < item.quantity for item in items):
-            order.failure = Order.Failure.STOCK
-        else:
-            for item in items:
-                products[item.product_id].stock -= item.quantity
-            Product.objects.bulk_update(products.values(), ["stock"])
-    else:
-        raise ValueError("Unknown payment outcome")
-
-    order.status = Order.Status.FAILED if order.failure else Order.Status.PAID
-    order.paid_amount = ZERO if order.failure else order.total
-    order.save(update_fields=["status", "failure", "paid_amount"])
+    release_reservation(order)
+    order.status = Order.Status.CANCELLED
+    order.cancellation = Order.Cancellation.STAFF if staff else Order.Cancellation.BUYER
+    order.save(update_fields=["status", "cancellation"])
     return True
+
+
+@transaction.atomic
+def fulfill_item(number, item_pk, operation, quantity):
+    order = get_object_or_404(Order.objects.select_for_update(), number=number)
+    item = get_object_or_404(order.items, pk=item_pk)
+    if order.status != Order.Status.PAID:
+        return "Отгрузка и возврат доступны только после оплаты."
+    if quantity <= 0:
+        return "Введите положительное целое количество."
+
+    if operation == "ship":
+        if quantity > item.quantity - item.shipped:
+            return "Нельзя отгрузить больше оплаченного, но ещё не отгруженного количества."
+        item.shipped += quantity
+        item.save(update_fields=["shipped"])
+    elif operation == "return":
+        if quantity > item.shipped - item.returned:
+            return "Нельзя вернуть больше отгруженного, но ещё не возвращённого количества."
+        product = Product.objects.select_for_update().get(pk=item.product_id)
+        product.stock += quantity
+        product.save(update_fields=["stock"])
+        item.returned += quantity
+        item.save(update_fields=["returned"])
+    else:
+        return "Неизвестная операция."
+    return None
