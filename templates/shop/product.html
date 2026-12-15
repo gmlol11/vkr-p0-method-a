@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}{{ product.name }}{% endblock %}
+{% block content %}
+  <a class="back" href="{% url 'catalog' %}">← В каталог</a>
+  <article class="product-layout">
+    <div class="product-visual"><img src="{{ product.image.url }}" alt="{{ product.name }}"></div>
+    <div class="panel product-info">
+      <div class="card-meta"><span class="code">{{ product.sku }}</span>{% include 'shop/stock.html' %}</div>
+      <h1>{{ product.name }}</h1>
+      <p class="muted details">{{ product.description }}</p>
+      <p class="muted">Продавец: {{ product.seller.name }}</p>
+      <div class="large-price">{{ product.price|floatformat:2 }} ₽</div>
+      {% if remaining %}
+        <form class="add-form" method="post" action="{% url 'cart_add' pk=product.pk %}">
+          {% csrf_token %}
+          <div><label for="quantity">Количество</label><input id="quantity" name="quantity" type="number" value="1" required min="1" max="{{ remaining }}" step="1" inputmode="numeric"></div>
+          <button class="button">В корзину</button>
+        </form>
+      {% elif product.available %}<p class="muted">Больше добавить нельзя: доступное количество уже в корзине.</p>
+      {% else %}<p class="muted">Товар временно недоступен для заказа.</p>{% endif %}
+      <a class="text-link" href="{% url 'cart' %}">Перейти в корзину →</a>
+    </div>
+  </article>
+{% endblock %}

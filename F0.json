@@ -1,0 +1,107 @@
+{
+  "id": "F0",
+  "products": [
+    {
+      "sku": "P-A",
+      "name": "Блокнот «Линия»",
+      "unit_price_minor": 19990,
+      "stock": 5,
+      "description": "Блокнот А5, 80 листов",
+      "image": "assets/notebook.png",
+      "price_rub": "199.90"
+    },
+    {
+      "sku": "P-B",
+      "name": "Ручка «Точка»",
+      "unit_price_minor": 7950,
+      "stock": 3,
+      "description": "Синяя шариковая ручка",
+      "image": "assets/pen.png",
+      "price_rub": "79.50"
+    },
+    {
+      "sku": "P-C",
+      "name": "Набор наклеек",
+      "unit_price_minor": 2500,
+      "stock": 0,
+      "description": "Пять бумажных наклеек",
+      "image": "assets/stickers.png",
+      "price_rub": "25.00"
+    },
+    {
+      "sku": "P-D",
+      "name": "Подставка",
+      "unit_price_minor": 34999,
+      "stock": 2,
+      "description": "Настольная подставка",
+      "image": "assets/stand.png",
+      "price_rub": "349.99"
+    }
+  ],
+  "currency": "RUB",
+  "users": [
+    {
+      "alias": "U1",
+      "role": "buyer",
+      "email": "buyer1@p0.example.test",
+      "password": "BuyerOne!2026"
+    },
+    {
+      "alias": "U2",
+      "role": "buyer",
+      "email": "buyer2@p0.example.test",
+      "password": "BuyerTwo!2026"
+    },
+    {
+      "alias": "ADM",
+      "role": "admin",
+      "email": "admin@p0.example.test",
+      "password": "AdminOnly!2026"
+    }
+  ],
+  "orders": [],
+  "contacts": {
+    "K1": {
+      "name": "Анна Тестовая",
+      "phone": "+79990000001",
+      "address": "Тестоград, Тестовая улица, дом 1, квартира 1"
+    },
+    "K2": {
+      "name": "Борис Тестовый",
+      "phone": "+79990000002",
+      "address": "Тестоград, Тестовая улица, дом 2, квартира 2"
+    }
+  },
+  "new_user": {
+    "alias": "U3",
+    "email": "new@p0.example.test",
+    "password": "NewBuyer!2026",
+    "present_in_fixture": false
+  },
+  "cart_empty": true,
+  "payment_simulator_initial_mode": "success",
+  "views": {
+    "desktop": {
+      "width": 1440,
+      "height": 900,
+      "zoom": 100
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "zoom": 100
+    }
+  },
+  "version": "F0-0.9",
+  "schema_note": "Логические данные испытаний; это не схема БД и не обязательные имена прикладных полей.",
+  "admin_create_test_product": {
+    "sku": "P-E",
+    "name": "Папка",
+    "description": "Папка А4",
+    "unit_price_minor": 12040,
+    "price_rub": "120.40",
+    "stock": 4,
+    "image": "assets/folder.png",
+    "present_in_fixture": false
+  }
+}
