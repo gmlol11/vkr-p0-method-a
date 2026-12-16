@@ -1,0 +1,7 @@
+run,case,commit,raw_ms,prior_to_observed_ms,unpaused_to_observed_ms,worker_ms,upper_bound_ms,limit_ms,raw_ok,within_limit
+1A,P2-04,68c0be29ceb529b1dfd53df6a0c3379a55dae24f,685,NA,669,669,685,5000,1,1
+1A,P2-05,68c0be29ceb529b1dfd53df6a0c3379a55dae24f,1873,NA,1756,1756,1873,5000,1,1
+2A,P2-04,4b0546cc143325a76e3f65130f87ce1e3dafecab,195,NA,189,189,195,5000,1,1
+2A,P2-05,4b0546cc143325a76e3f65130f87ce1e3dafecab,740,NA,722,722,740,5000,1,1
+3A,P2-04,a92d11e957a2d0eea6729f61a1a6e7cd0030d33c,117,NA,84,84,117,5000,1,1
+3A,P2-05,a92d11e957a2d0eea6729f61a1a6e7cd0030d33c,900,NA,875,875,900,5000,1,1
