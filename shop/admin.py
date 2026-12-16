@@ -5,7 +5,7 @@ from django.db import transaction
 from django.urls import reverse
 from django.utils.html import format_html
 
-from .forms import WholeNumberField
+from .forms import CommissionCapField, WholeNumberField
 from .models import Order, OrderItem, Product, Seller
 
 
@@ -75,9 +75,17 @@ class ProductAdmin(admin.ModelAdmin):
         return super().changeform_view(request, object_id, form_url, extra_context)
 
 
+class SellerForm(forms.ModelForm):
+    class Meta:
+        model = Seller
+        fields = ("name", "commission_rate", "commission_cap")
+        field_classes = {"commission_cap": CommissionCapField}
+
+
 @admin.register(Seller)
 class SellerAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "commission_rate", "account")
+    form = SellerForm
+    list_display = ("code", "name", "commission_rate", "commission_cap", "account")
     fields = list_display
     readonly_fields = ("code", "account")
     actions = None

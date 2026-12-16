@@ -42,6 +42,18 @@ class WholeNumberField(forms.IntegerField):
         return super().to_python(value)
 
 
+class CommissionCapField(forms.DecimalField):
+    widget = forms.TextInput(attrs={"inputmode": "decimal"})
+
+    def to_python(self, value):
+        if value not in self.empty_values:
+            value = str(value).strip()
+            if value and not re.fullmatch(r"[0-9]+(?:[.,][0-9]{1,2})?", value):
+                raise forms.ValidationError("Введите неотрицательную сумму с точностью до копейки.", code="invalid")
+            value = value.replace(",", ".")
+        return super().to_python(value)
+
+
 class QuantityForm(forms.Form):
     quantity = WholeNumberField(label="Количество", min_value=1, max_value=2147483647)
 
