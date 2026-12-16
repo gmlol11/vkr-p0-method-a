@@ -69,7 +69,8 @@ def create_order(buyer, quantities, contacts, quote):
     order = Order.objects.create(buyer=buyer, total=cart.total, **contacts)
     sellers = Seller.objects.in_bulk({line.product.seller_id for line in cart.lines})
     parts = OrderPart.objects.bulk_create([
-        OrderPart(order=order, seller=seller, seller_name=seller.name, commission_rate=seller.commission_rate)
+        OrderPart(order=order, seller=seller, seller_name=seller.name, commission_rate=seller.commission_rate,
+                  commission_cap=seller.commission_cap)
         for seller in sellers.values()
     ])
     parts_by_seller = {part.seller_id: part for part in parts}

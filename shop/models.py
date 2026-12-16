@@ -11,6 +11,7 @@ from django.db.models.functions import Lower
 
 
 ZERO = Decimal("0.00")
+MAX_COMMISSION_CAP = Decimal("999999.99")
 
 
 def normalize_email(email):
@@ -55,13 +56,22 @@ class Seller(models.Model):
                                    related_name="seller_profile", verbose_name="Аккаунт")
     commission_rate = models.DecimalField("Комиссия, %", max_digits=5, decimal_places=2,
                                           validators=[MinValueValidator(ZERO), MaxValueValidator(Decimal("100.00"))])
+    commission_cap = models.DecimalField(
+        "Предел комиссии, ₽", max_digits=8, decimal_places=2, null=True, blank=True,
+        validators=[MinValueValidator(ZERO), MaxValueValidator(MAX_COMMISSION_CAP)],
+        help_text="От 0,00 до 999 999,99 ₽, не более двух знаков после запятой. Пусто — без предела.",
+    )
 
     class Meta:
         ordering = ["code"]
         verbose_name = "продавец"
         verbose_name_plural = "продавцы"
-        constraints = [models.CheckConstraint(condition=models.Q(commission_rate__gte=0, commission_rate__lte=100),
-                                              name="seller_commission_rate_bounds")]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(commission_rate__gte=0, commission_rate__lte=100),
+                                   name="seller_commission_rate_bounds"),
+            models.CheckConstraint(condition=models.Q(commission_cap__isnull=True) | models.Q(
+                commission_cap__gte=ZERO, commission_cap__lte=MAX_COMMISSION_CAP), name="seller_commission_cap_bounds"),
+        ]
 
     def __str__(self):
         return f"{self.code} · {self.name}"
@@ -170,9 +180,11 @@ class Settlement:
     payout: Decimal
 
     @classmethod
-    def calculate(cls, paid, refunded, rate):
+    def calculate(cls, paid, refunded, rate, cap=None):
         base = paid - refunded
         commission = (base * rate / Decimal(100)).quantize(ZERO, rounding=ROUND_HALF_UP)
+        if cap is not None:
+            commission = min(commission, cap)
         return cls(paid, refunded, base, commission, base - commission)
 
 
@@ -182,12 +194,18 @@ class OrderPart(models.Model):
     seller = models.ForeignKey(Seller, on_delete=models.PROTECT, related_name="parts", verbose_name="Продавец")
     seller_name = models.CharField("Сохранённое название продавца", max_length=200)
     commission_rate = models.DecimalField("Сохранённая комиссия, %", max_digits=5, decimal_places=2)
+    commission_cap = models.DecimalField("Сохранённый предел комиссии, ₽", max_digits=8, decimal_places=2,
+                                         null=True, blank=True, editable=False)
 
     class Meta:
         ordering = ["seller_id", "pk"]
         verbose_name = "часть заказа"
         verbose_name_plural = "части заказов"
-        constraints = [models.UniqueConstraint(fields=["order", "seller"], name="order_single_part_per_seller")]
+        constraints = [
+            models.UniqueConstraint(fields=["order", "seller"], name="order_single_part_per_seller"),
+            models.CheckConstraint(condition=models.Q(commission_cap__isnull=True) | models.Q(
+                commission_cap__gte=ZERO, commission_cap__lte=MAX_COMMISSION_CAP), name="part_commission_cap_bounds"),
+        ]
 
     @cached_property
     def settlement(self):
@@ -196,7 +214,7 @@ class OrderPart(models.Model):
         items = list(self.items.all())
         paid = sum((item.subtotal for item in items), ZERO)
         refunded = sum((item.unit_price * item.returned for item in items), ZERO)
-        return Settlement.calculate(paid, refunded, self.commission_rate)
+        return Settlement.calculate(paid, refunded, self.commission_rate, self.commission_cap)
 
 
 class OrderItem(models.Model):
