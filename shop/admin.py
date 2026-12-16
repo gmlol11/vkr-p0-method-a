@@ -1,3 +1,5 @@
+import re
+
 from django import forms
 from django.contrib import admin
 from django.core.validators import FileExtensionValidator
@@ -75,9 +77,31 @@ class ProductAdmin(admin.ModelAdmin):
         return super().changeform_view(request, object_id, form_url, extra_context)
 
 
+class CommissionCapField(forms.DecimalField):
+    widget = forms.TextInput(attrs={"inputmode": "decimal"})
+
+    def to_python(self, value):
+        if isinstance(value, str):
+            value = value.strip()
+            if value and not re.fullmatch(
+                r"(?:[0-9]+|[0-9]{1,3}(?:[ \u00a0\u202f][0-9]{3})+)(?:[.,][0-9]{1,2})?", value
+            ):
+                raise forms.ValidationError("Введите сумму с точностью до копейки.", code="invalid")
+            value = re.sub(r"[ \u00a0\u202f]", "", value).replace(",", ".")
+        return super().to_python(value)
+
+
+class SellerForm(forms.ModelForm):
+    class Meta:
+        model = Seller
+        fields = ("name", "commission_rate", "commission_cap")
+        field_classes = {"commission_cap": CommissionCapField}
+
+
 @admin.register(Seller)
 class SellerAdmin(admin.ModelAdmin):
-    list_display = ("code", "name", "commission_rate", "account")
+    form = SellerForm
+    list_display = ("code", "name", "commission_rate", "commission_cap", "account")
     fields = list_display
     readonly_fields = ("code", "account")
     actions = None
